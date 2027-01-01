@@ -25,7 +25,7 @@ class MergedImage(val w: Int, val h: Int, val y: ShortArray, val u: ShortArray, 
  *     to zero when the difference is larger than the sensor noise explains (moving subjects are not ghosted);
  *  3. averaging N frames reduces noise by up to sqrt(N), which is what lets the burst be underexposed for HDR.
  */
-class BurstMerger(private val ref: YuvFrame, deghost: Float = 1.25f) {
+class BurstMerger(private val ref: YuvFrame, deghost: Float = 1.25f) : FrameStack {
     val w = ref.w
     val h = ref.h
     private val cw = ref.cw
@@ -67,7 +67,7 @@ class BurstMerger(private val ref: YuvFrame, deghost: Float = 1.25f) {
         wsum.fill(FULL)
     }
 
-    fun add(alt: YuvFrame) {
+    override fun add(alt: YuvFrame) {
         require(alt.w == w && alt.h == h) { "frame size changed" }
         val altL1 = down4(alt.y, w, h)
         val altL2 = down4i(altL1, bw, bh)
@@ -78,9 +78,9 @@ class BurstMerger(private val ref: YuvFrame, deghost: Float = 1.25f) {
         frames++
     }
 
-    fun result(): MergedImage {
+    override fun result(): MergedImage {
         val oy = ShortArray(w * h)
-        for (y in 0 until h) {
+        IntStream.range(0, h).parallel().forEach { y ->
             val brow = (y shr 2) * bw
             val row = y * w
             for (x in 0 until w) {
@@ -90,7 +90,7 @@ class BurstMerger(private val ref: YuvFrame, deghost: Float = 1.25f) {
         }
         val ou = ShortArray(cw * ch)
         val ov = ShortArray(cw * ch)
-        for (cy in 0 until ch) {
+        IntStream.range(0, ch).parallel().forEach { cy ->
             val brow = min(cy shr 1, bh - 1) * bw
             for (cx in 0 until cw) {
                 val ws = wsum[brow + min(cx shr 1, bw - 1)]
@@ -322,8 +322,22 @@ class ToneMapper(ev: Float) {
         }
     }
 
+    /** The whole picture, a strip of rows at a time, on all cores. */
+    fun fill(m: MergedImage, bmp: android.graphics.Bitmap) {
+        val n = 64
+        val px = IntArray(m.w * n)
+        var y = 0
+        while (y < m.h) {
+            val k = min(n, m.h - y)
+            val y0 = y
+            IntStream.range(0, k).parallel().forEach { j -> row(m, y0 + j, px, j * m.w) }
+            bmp.setPixels(px, 0, m.w, 0, y, m.w, k)
+            y += k
+        }
+    }
+
     /** Converts one row of [m] to ARGB_8888 (full-range BT.601, as camera YUV / JFIF uses). */
-    fun row(m: MergedImage, y: Int, out: IntArray) {
+    fun row(m: MergedImage, y: Int, out: IntArray, at: Int = 0) {
         val w = m.w
         val ro = y * w
         val co = (y shr 1) * m.cw
@@ -337,7 +351,7 @@ class ToneMapper(ev: Float) {
             val r = (l + 1.402f * v) * k
             val gg = (l - 0.344136f * u - 0.714136f * v) * k
             val b = (l + 1.772f * u) * k
-            out[x] = (0xFF shl 24) or (c8(r) shl 16) or (c8(gg) shl 8) or c8(b)
+            out[at + x] = (0xFF shl 24) or (c8(r) shl 16) or (c8(gg) shl 8) or c8(b)
         }
     }
 

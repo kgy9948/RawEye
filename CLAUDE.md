@@ -2,7 +2,7 @@
 
 Android Camera2 camera app for the Galaxy S24 Ultra. User-facing name **RealCam**; package/applicationId stays
 `dev.procam` (old name ProCam) so updates install over existing installs. UI text is Korean source + English (see i18n below); reply to the user in Korean.
-Current release: 1.6.1 (versionCode 24) (version numbering restarted at 1.0.0 after 1.6.0). Tested on the user's S24 Ultra only where the
+Current release: 1.7.0 (versionCode 26) (version numbering restarted at 1.0.0 after 1.6.0). Tested on the user's S24 Ultra only where the
 report says so — say what was not checked on device when delivering.
 
 ## Build / test
@@ -249,3 +249,16 @@ report says so — say what was not checked on device when delivering.
 - Why a door: SystemUI reads showWhenLocked from the manifest before the app runs, and a stopped singleTask activity gets no onNewIntent behind the keyguard.
 - Off by default on purpose: anyone holding the phone can shoot, and a second STILL_IMAGE_CAMERA_SECURE app makes Android ask for the camera app (with the
   PIN) at the power-button gesture until 'Always' is chosen. Asked once: `Prefs.lockAsked`, `vm.offerLockCamera`, setup step "lock".
+
+## 1.7.0 photo facts, brush, moments, light
+- `camera/PhotoCard.kt`: 사진 성분표. The engine fills a `PhotoCard` where the work is done (`Shot.card`, `Burst.card`), `writeJpeg` splices it into the JPEG as XMP
+  (`JpegXmp.plan`, before the first write; ExifInterface keeps the packet). NEW processing steps must be written into the card. `pictureHash` = all segments but APPn / COM, so EXIF edits
+  do not count as a change. Memo = `dc:description`; `memoOnly` when the card is off. `ui/PhotoTools.kt` `CardWords` turns it into words.
+- `CameraEngine.afterShots()`: configure / close wait (4 s at most) for `pendingShots` / `burst`; `closeSession` saves a burst that has frames. Do not call `apply` / `closeDevice` directly.
+- Merge exposure: `autoExposure` already contains the user's EV (preview AE compensation): never multiply it in again.
+- Hold burst with the merge on = single YUV frames (`doBurst(single = true)`, `PlainFrame`).
+- 순간 앞뒤: `PreviewRenderer.momentFrame` (GPU read-back every 125 ms, slower on slow GPUs) → `MomentRing` (JPEG, 20 MB lid) → `vm.moment`. `syncMoments()` is the only switch.
+- 노출 붓: `ExposureBrush` (mask, names, roles), `ExposureAlign` (median threshold bitmaps), `BrushRender`, `ui/BrushScreen.kt`. New file `…_BRUSH.jpg`; originals only read.
+- 🧪 빛 쌓기: `LightStack`, `CameraEngine.captureLight` (2 frames on the way, 2 waiting), `vm.lightNow` is OFF unless `lab.lightStack`.
+- `media/MemoStore.kt` prefs file "memos" (cleared by `resetAll`). Nothing of the memo on the lock-screen camera.
+- Tests: `V17LogicTest`, `V17FileTest`, `V17UiTest` (`-Plang=en` too).

@@ -105,6 +105,8 @@ class CameraEngine(private val ctx: Context, private val renderer: PreviewRender
         fun onPreviewStarted(spec: SessionSpec) {}
         /** Night burst: [done] of [total] frames exposed (total = 0 when finished). */
         fun onCaptureProgress(done: Int, total: Int, plan: NightPlan?) {}
+        /** 🧪 빛 쌓기: how far ([part] 0..1, below 0 = over) and how many frames so far. */
+        fun onLight(part: Float, frames: Int) {}
     }
 
     private val thread = HandlerThread("RawEye-Camera").apply { start() }
@@ -172,7 +174,27 @@ class CameraEngine(private val ctx: Context, private val renderer: PreviewRender
 
     fun configure(newSpec: SessionSpec) = handler.post {
         wantedSpec = newSpec
-        if (surfaceTexture != null) apply(newSpec)
+        afterShots()
+    }
+
+    private var waiting = false
+    private var waitUntil = 0L
+
+    /** A photo is on its way from the sensor: closing the session now would throw it away. */
+    private val shotsOpen: Boolean get() = pendingShots.isNotEmpty() || burst?.finished == false || precaptureThen != null
+
+    /** Goes to [wantedSpec] (null = close the camera), but lets photos still being exposed arrive first, [SHOT_WAIT_MS] at most. */
+    private fun afterShots() {
+        if (waiting) return
+        fun go() {
+            if (shotsOpen && SystemClock.uptimeMillis() < waitUntil) { waiting = true; handler.postDelayed({ go() }, 25); return }
+            waiting = false
+            val w = wantedSpec
+            if (w == null) closeDevice() else if (surfaceTexture != null) apply(w)
+        }
+        burst?.stop?.invoke()
+        waitUntil = SystemClock.uptimeMillis() + SHOT_WAIT_MS
+        go()
     }
 
     fun updateSettings(m: ManualSettings, p: PhotoSettings, v: VideoSettings) = handler.post {
@@ -204,6 +226,11 @@ class CameraEngine(private val ctx: Context, private val renderer: PreviewRender
     @Volatile var exifArtist: String = ""
     @Volatile var exifCopyright: String = ""
     @Volatile var masker: SubjectMasker? = null
+    /** 사진 성분표: write into each JPEG what was done to it ([PhotoCard]). */
+    @Volatile var writeCard: Boolean = true
+    /** 장면 메모 for the next photos (blank = none), and the name of the filter they get. */
+    @Volatile var memo: String = ""
+    @Volatile var filterName: String = ""
     @Volatile private var lastFocusD: Float = 0f
     /** External microphone for the next recording (null = built-in). */
     fun setPreferredMic(d: android.media.AudioDeviceInfo?) { preferredMic = d }
@@ -224,12 +251,13 @@ class CameraEngine(private val ctx: Context, private val renderer: PreviewRender
     fun close() = handler.post {
         if (recording) stopRecordingInternal()
         wantedSpec = null
-        closeDevice()
+        afterShots()
     }
 
     fun release() {
         close()
-        handler.post {
+        fun end() {
+            if (waiting) { handler.postDelayed({ end() }, 25); return }
             sound.release()
             tones.release()
             // after close(): a clip or photo still being finished is queued by then and gets written
@@ -237,6 +265,7 @@ class CameraEngine(private val ctx: Context, private val renderer: PreviewRender
             mergeExec.shutdown()
             thread.quitSafely()
         }
+        handler.post { end() }
     }
 
     /** Tap on the viewfinder; coordinates normalised to the upright preview (0..1). */
@@ -291,7 +320,9 @@ class CameraEngine(private val ctx: Context, private val renderer: PreviewRender
     fun captureBurstFrame(deviceOrientation: Int, params: FilterParams, intensity: Float) = handler.post {
         val s = spec ?: return@post
         if (extSession != null || s.video != null || session == null) return@post
-        doCapture(deviceOrientation, params, intensity, burst = true)
+        // with the merge on (default) the session has no JPEG stream: take single frames from the merge's own stream
+        if (jpegReader == null && rawReader == null && yuvReader != null) doBurst(deviceOrientation, params, intensity, flash = false, single = true)
+        else doCapture(deviceOrientation, params, intensity, burst = true)
     }
 
     /** Night mode shot: plans the burst from the latest auto exposure and runs it through the merge. */
@@ -502,7 +533,8 @@ class CameraEngine(private val ctx: Context, private val renderer: PreviewRender
         jpegReader?.let { if (it !in extStarting) it.close() }; jpegReader = null
         rawReader?.close(); rawReader = null
         yuvReader?.close(); yuvReader = null
-        burst?.let { abandonBurst(it) }
+        // frames that arrived are a photo already (fewer frames = a little more noise)
+        burst?.let { if (it.received > 0) finishBurst(it) else abandonBurst(it) }
         if (!recording) { recorder?.release(); recorder = null }
         spec = null
         pendingShots.clear()
@@ -717,7 +749,7 @@ class CameraEngine(private val ctx: Context, private val renderer: PreviewRender
             name = MediaStoreSaver.baseName(), crop = s.cropRatio,
             mirror = s.lens.isFront && photo.frontMirror, location = location,
             virtualF = virtualF, focusD = lastFocusD,
-            mark = mark, focal35 = focal35(s.lens),
+            mark = mark, focal35 = focal35(s.lens), card = PhotoCard(makerAi = true, filter = filterName, memo = memo),
         )
         try {
             val b = dev.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE)
@@ -1139,14 +1171,18 @@ class CameraEngine(private val ctx: Context, private val renderer: PreviewRender
         val focusD: Float = 0f,
         val mark: MarkSettings = MarkSettings(),
         val focal35: Int = 0,
+        val card: PhotoCard = PhotoCard(),
     ) {
+        /** The camera said this one will not come (or it did not for a long time): the rest is saved without it. */
+        var jpegLost = false
+        var rawLost = false
         var jpeg: ByteArray? = null
         var raw: Image? = null
         var result: TotalCaptureResult? = null
         var failed = false
         /** Called once when the shot leaves the queue (used to count AI-processing shots). */
         var onDone: (() -> Unit)? = null
-        val complete get() = failed || ((!wantJpeg || jpeg != null) && (!wantRaw || (raw != null && result != null)))
+        val complete get() = failed || ((!wantJpeg || jpeg != null || jpegLost) && (!wantRaw || (raw != null && result != null) || rawLost))
     }
 
     private fun runPrecapture(then: () -> Unit) {
@@ -1210,6 +1246,7 @@ class CameraEngine(private val ctx: Context, private val renderer: PreviewRender
                 location = location,
                 virtualF = if (burst) 0f else virtualF, focusD = lastFocusD,
                 mark = mark, focal35 = focal35(lens),
+                card = PhotoCard(manual = m.manualExposure, filter = filterName, memo = memo),
             )
         }
         try {
@@ -1255,6 +1292,19 @@ class CameraEngine(private val ctx: Context, private val renderer: PreviewRender
                     shotFor(request).failed = true
                     cb.onMessage(txf("촬영 실패 ({0})", failure.reason))
                     maybeFinish()
+                }
+                override fun onCaptureBufferLost(session: CameraCaptureSession, request: CaptureRequest, target: Surface, frameNumber: Long) {
+                    val s = shotFor(request)
+                    if (target == jpegReader?.surface) s.jpegLost = true else if (target == rawReader?.surface) s.rawLost = true else return
+                    if ((!s.wantJpeg || s.jpegLost) && (!s.wantRaw || s.rawLost)) { s.failed = true; cb.onMessage(tx("촬영 실패 – 카메라가 사진을 보내지 않았습니다")) }
+                    maybeFinish()
+                }
+                // a picture the camera never sends must not block the shutter for good
+                override fun onCaptureSequenceCompleted(session: CameraCaptureSession, sequenceId: Int, frameNumber: Long) {
+                    handler.postDelayed({
+                        shots.filter { it in pendingShots }.forEach { if (it.jpeg == null) it.jpegLost = true; if (it.raw == null) it.rawLost = true; if (it.jpeg == null && it.raw == null) it.failed = true }
+                        maybeFinish()
+                    }, LOST_MS)
                 }
             }
             if (reqs.size == 1) sess.capture(reqs[0], callback, handler) else sess.captureBurst(reqs, callback, handler)
@@ -1308,19 +1358,24 @@ class CameraEngine(private val ctx: Context, private val renderer: PreviewRender
                             val o = exifOrientation(shot.orientation)
                             dng.setOrientation(if (shot.mirror) ExifMath.mirrored(o) else o)
                             shot.location?.let { try { dng.setLocation(it) } catch (_: Throwable) {} }
+                            if (shot.card.memo.isNotEmpty()) try { dng.setDescription(shot.card.memo) } catch (_: Throwable) {}
                             dng.writeImage(out, raw)
                         }
                     }
+                    if (shot.card.memo.isNotEmpty()) dev.procam.media.MemoStore.put(ctx, uri, shot.card.memo)
                     MediaStoreSaver.publish(ctx, uri)
                     lastUri = uri
                 }
                 raw.close()
+                // a 5-frame bracket holds more RAWs than the reader hands out at once: the next one can be taken now
+                handler.post { rawReader?.let { onRaw(it) } }
             }
             shot.jpeg?.let { original ->
                 var data = original
+                var blurred = false
                 val filter = !shot.params.isIdentity && shot.intensity > 0f
                 if (filter || shot.crop != null || shot.virtualF > 0f) {
-                    val processed = processJpeg(original, shot, filter)
+                    val processed = processJpeg(original, shot, filter) { blurred = true }
                     if (processed != null) data = processed
                     else cb.onMessage(tx("초고해상도 사진은 필터 없이 원본으로 저장됩니다"))
                 }
@@ -1332,7 +1387,13 @@ class CameraEngine(private val ctx: Context, private val renderer: PreviewRender
                 }
                 val uri = MediaStoreSaver.newImage(ctx, shot.name + ".jpg", "image/jpeg")
                 if (uri != null) {
-                    ctx.contentResolver.openOutputStream(uri)?.use { it.write(data) }
+                    val r = shot.result
+                    val card = shot.card.copy(
+                        iso = r?.get(CaptureResult.SENSOR_SENSITIVITY) ?: 0, exposureNs = r?.get(CaptureResult.SENSOR_EXPOSURE_TIME) ?: 0L,
+                        nr = r?.get(CaptureResult.NOISE_REDUCTION_MODE), edge = r?.get(CaptureResult.EDGE_MODE),
+                        filter = if (filter && data !== original) shot.card.filter else "", filterPct = (shot.intensity * 100).roundToInt(),
+                        cropped = shot.crop != null, virtualF = if (blurred) shot.virtualF else 0f, marked = upright, mirrored = shot.mirror)
+                    writeJpeg(uri, data, card)
                     if (data !== original) copyExif(original, uri)
                     if (upright) setUpright(uri)
                     finishExif(uri, shot.mirror && !upright, shot.location)
@@ -1348,7 +1409,16 @@ class CameraEngine(private val ctx: Context, private val renderer: PreviewRender
         cb.onPhotoSaved(lastUri, thumb)
     }
 
-    private fun processJpeg(jpeg: ByteArray, shot: Shot, filter: Boolean): ByteArray? {
+    /** [data] into the new file, with its card / memo; without them when they do not fit this file. */
+    private fun writeJpeg(uri: Uri, data: ByteArray, card: PhotoCard) {
+        val plan = if (writeCard || card.memo.isNotEmpty()) JpegXmp.plan(data, card.copy(app = appVersion, memoOnly = !writeCard)) else null
+        ctx.contentResolver.openOutputStream(uri)?.use { if (plan != null) plan.writeTo(it) else it.write(data) }
+        if (card.memo.isNotEmpty()) dev.procam.media.MemoStore.put(ctx, uri, card.memo)
+    }
+
+    private val appVersion: String by lazy { try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "" } catch (_: Throwable) { "" } }
+
+    private fun processJpeg(jpeg: ByteArray, shot: Shot, filter: Boolean, onBlur: () -> Unit): ByteArray? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, bounds)
         if (bounds.outWidth.toLong() * bounds.outHeight > 52_000_000L) return null
@@ -1357,6 +1427,7 @@ class CameraEngine(private val ctx: Context, private val renderer: PreviewRender
         }) ?: return null
         shot.crop?.let { src = centerCrop(src, it) }
         val mask = if (shot.virtualF > 0f) virtualMask(src, exifRotation(jpeg)) else null
+        if (mask != null) onBlur()
         val radius = VirtualAperture.radius(shot.virtualF, shot.focusD)
         if (shot.virtualF > 0f && mask == null) cb.onMessage(tx("피사체를 찾지 못해 가상 조리개 없이 저장했습니다"))
         val out = if (filter || mask != null) PhotoFilterProcessor.apply(src, shot.params, if (filter) shot.intensity else 0f, mask, radius).also { src.recycle() } else src
@@ -1555,31 +1626,41 @@ class CameraEngine(private val ctx: Context, private val renderer: PreviewRender
         val focusD: Float = 0f,
         val mark: MarkSettings = MarkSettings(),
         val focal35: Int = 0,
+        val card: PhotoCard = PhotoCard(),
+        /** 🧪 빛 쌓기 instead of the merge. */
+        val light: LightMode = LightMode.OFF,
+        val align: Boolean = false,
     ) {
+        /** Frames copied but not added yet (빛 쌓기 waits for them), and what to do when one is through. */
+        val queued = AtomicInteger(0)
+        var next: (() -> Unit)? = null
+        /** Ends an open-ended capture early. */
+        var stop: (() -> Unit)? = null
         var expected = total
         var received = 0
         var result: TotalCaptureResult? = null
         var finished = false
         /** Only touched on the merge thread. */
-        var merger: BurstMerger? = null
+        var merger: FrameStack? = null
         var failed = false
     }
 
-    private fun doBurst(deviceOrientation: Int, params: FilterParams, intensity: Float, flash: Boolean, night: NightPlan? = null) {
+    private fun doBurst(deviceOrientation: Int, params: FilterParams, intensity: Float, flash: Boolean, night: NightPlan? = null, single: Boolean = false) {
         val sess = session ?: return
         val dev = device ?: return
         val s = spec ?: return
         val reader = yuvReader ?: return
-        if (burst != null || mergesPending.get() >= 2) { cb.onMessage(tx("합성 처리 중… 잠시 후 다시 촬영하세요")); return }
+        if (single && (burst != null || mergesPending.get() >= 4)) return   // 연속 촬영: this one is skipped, the next try follows at once
+        if (burst != null || mergesPending.get() >= 2 && !single) { cb.onMessage(tx("합성 처리 중… 잠시 후 다시 촬영하세요")); return }
         val m = manual
         val t = tweaks
-        val auto = !m.manualExposure && !flash && night == null
-        val n = night?.frames ?: if (flash) 1 else t.mergeFrames.coerceIn(2, 15)
+        val auto = !m.manualExposure && !flash && night == null && !single
+        val n = night?.frames ?: if (flash || single) 1 else t.mergeFrames.coerceIn(2, 15)
         var ev = 0f
         val b = Burst(n, jpegOrientation(s.lens, snapOrientation(deviceOrientation)), params, intensity, photo.jpegQuality,
             MediaStoreSaver.baseName(), 0f, t.deghost.factor, s.cropRatio,
             mirror = s.lens.isFront && photo.frontMirror, location = location,
-            virtualF = if (night == null) virtualF else 0f, focusD = lastFocusD,
+            virtualF = if (night == null && !single) virtualF else 0f, focusD = lastFocusD,
             mark = mark, focal35 = focal35(s.lens))
         try {
             val rb = newRequest(dev, CameraDevice.TEMPLATE_STILL_CAPTURE)
@@ -1591,8 +1672,8 @@ class CameraEngine(private val ctx: Context, private val renderer: PreviewRender
                 val isoR = s.lens.isoRange ?: Range(50, 3200)
                 val expR = s.lens.exposureRange ?: Range(100_000L, 1_000_000_000L)
                 ev = t.hdrEv
-                val comp = 2.0.pow((m.ev * s.lens.evStep).toDouble())
-                val target = autoExposure * comp / 2.0.pow(ev.toDouble())
+                // (the preview's automatic exposure already has the user's EV in it)
+                val target = autoExposure / 2.0.pow(ev.toDouble())
                 var exp = target.toLong()
                 var iso = autoIso
                 if (exp < expR.lower) {
@@ -1629,7 +1710,8 @@ class CameraEngine(private val ctx: Context, private val renderer: PreviewRender
                 }
             }
             val req = rb.build()
-            val shot = Burst(b.total, b.orientation, params, intensity, b.quality, b.name, ev, b.deghost, b.crop, night, b.mirror, b.location, b.virtualF, b.focusD, b.mark, b.focal35)
+            val shot = Burst(b.total, b.orientation, params, intensity, b.quality, b.name, ev, b.deghost, b.crop, night, b.mirror, b.location, b.virtualF, b.focusD, b.mark, b.focal35,
+                card = PhotoCard(manual = m.manualExposure, filter = filterName, memo = memo, night = night != null))
             burst = shot
             mergesPending.incrementAndGet()
             cb.onProcessing(mergesPending.get())
@@ -1669,6 +1751,95 @@ class CameraEngine(private val ctx: Context, private val renderer: PreviewRender
         }
     }
 
+    // ------------------------------------------------------------------ 🧪 빛 쌓기
+
+    /**
+     * Frames back to back for [seconds] (or until [stopLight]), put together by [LightStack]. Never more than two frames on
+     * the way and two waiting to be added, so memory and heat stay level however long it runs.
+     */
+    fun captureLight(deviceOrientation: Int, params: FilterParams, intensity: Float, mode: LightMode, seconds: Int, align: Boolean) = handler.post {
+        val sess = session; val dev = device; val s = spec; val reader = yuvReader
+        if (sess == null || dev == null || s == null || reader == null) { cb.onMessage(tx("빛 쌓기는 JPEG 형식에서만 됩니다 (RAW · 초고해상도 · AI 최대 제외)")); return@post }
+        if (burst != null || mergesPending.get() >= 1) { cb.onMessage(tx("합성 처리 중… 잠시 후 다시 촬영하세요")); return@post }
+        val m = manual
+        val shot = Burst(Int.MAX_VALUE, jpegOrientation(s.lens, snapOrientation(deviceOrientation)), params, intensity, photo.jpegQuality,
+            MediaStoreSaver.baseName() + "_LIGHT", 0f, 0f, s.cropRatio, mirror = s.lens.isFront && photo.frontMirror, location = location,
+            mark = mark, focal35 = focal35(s.lens), light = mode, align = align,
+            card = PhotoCard(kind = if (mode == LightMode.TRAILS) PhotoCard.Kind.TRAILS else PhotoCard.Kind.FLOW, span = seconds,
+                manual = m.manualExposure, filter = filterName, memo = memo))
+        val req = try {
+            val rb = newRequest(dev, CameraDevice.TEMPLATE_STILL_CAPTURE)
+            rb.addTarget(reader.surface)
+            previewSurface?.let { rb.addTarget(it) }   // the viewfinder keeps moving
+            applyCommon(rb, s, still = true)
+            put(rb, CaptureRequest.CONTROL_ENABLE_ZSL, false)
+            put(rb, CaptureRequest.FLASH_MODE, CameraMetadata.FLASH_MODE_OFF)
+            if (s.lens.manualSensor && !m.manualExposure) {
+                val isoR = s.lens.isoRange ?: Range(50, 3200)
+                val expR = s.lens.exposureRange ?: Range(100_000L, 1_000_000_000L)
+                val (iso, exp) = LightStack.exposure(autoIso, autoExposure, isoR.lower, isoR.upper, expR.lower, expR.upper, align)
+                put(rb, CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_OFF)
+                put(rb, CaptureRequest.SENSOR_SENSITIVITY, iso)
+                put(rb, CaptureRequest.SENSOR_EXPOSURE_TIME, exp)
+                put(rb, CaptureRequest.SENSOR_FRAME_DURATION, max(exp, 33_333_333L))
+            } else if (!m.manualExposure) put(rb, CaptureRequest.CONTROL_AE_LOCK, true)
+            if (m.wb == WbMode.AUTO) put(rb, CaptureRequest.CONTROL_AWB_LOCK, true)
+            if (s.lens.manualSensor && s.lens.minFocusDiopters > 0f) {   // the focus must not hunt while the light adds up
+                put(rb, CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_OFF)
+                put(rb, CaptureRequest.LENS_FOCUS_DISTANCE, lastFocusD.coerceIn(0f, s.lens.minFocusDiopters))
+            }
+            pick(s.lens.nrModes, CameraMetadata.NOISE_REDUCTION_MODE_MINIMAL, CameraMetadata.NOISE_REDUCTION_MODE_OFF)?.let { put(rb, CaptureRequest.NOISE_REDUCTION_MODE, it) }
+            rb.build()
+        } catch (e: Throwable) { cb.onMessage(txf("촬영 실패: {0}", e.message)); return@post }
+        burst = shot
+        mergesPending.incrementAndGet(); cb.onProcessing(mergesPending.get())
+        val began = SystemClock.uptimeMillis()
+        val end = began + seconds * 1000L
+        var sent = 0; var back = 0; var ended = false
+        fun finish() {
+            if (ended) return
+            ended = true
+            shot.next = null; shot.stop = null
+            cb.onLight(-1f, 0)
+            shot.expected = sent - (shot.total - shot.expected)
+            checkBurst(shot)
+            handler.postDelayed({ if (!shot.finished) finishBurst(shot) }, 3000)
+            setRepeating()
+        }
+        val cbk = object : CameraCaptureSession.CaptureCallback() {
+            private var started = false
+            override fun onCaptureStarted(session: CameraCaptureSession, request: CaptureRequest, timestamp: Long, frameNumber: Long) {
+                if (started) return
+                started = true
+                playSound(MediaActionSound.SHUTTER_CLICK)
+                cb.onShutter()
+            }
+            override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
+                if (shot.result == null) shot.result = result
+                back++; shot.next?.invoke()
+            }
+            override fun onCaptureFailed(session: CameraCaptureSession, request: CaptureRequest, failure: CaptureFailure) {
+                back++; shot.expected--
+                if (!ended && back >= 5 && shot.received == 0) finish()
+                checkBurst(shot); shot.next?.invoke()
+            }
+            override fun onCaptureBufferLost(session: CameraCaptureSession, request: CaptureRequest, target: Surface, frameNumber: Long) {
+                if (target == reader.surface) { shot.expected--; checkBurst(shot) }
+            }
+        }
+        shot.stop = { finish() }
+        shot.next = next@{
+            if (ended || shot.finished) return@next
+            val now = SystemClock.uptimeMillis()
+            if (now >= end || shot.failed) { finish(); return@next }
+            cb.onLight((now - began) / (seconds * 1000f), shot.received)
+            try { while (sent - back < 2 && shot.queued.get() < 2) { sess.capture(req, cbk, handler); sent++ } } catch (_: Throwable) { finish() }
+        }
+        shot.next?.invoke()
+    }
+
+    fun stopLight() = handler.post { burst?.stop?.invoke() }
+
     private fun onYuv(reader: ImageReader) {
         val img = try { reader.acquireNextImage() } catch (_: Throwable) { null } ?: return
         val b = burst
@@ -1676,15 +1847,21 @@ class CameraEngine(private val ctx: Context, private val renderer: PreviewRender
         val frame = try { copyYuv(img) } catch (_: Throwable) { null } finally { img.close() }
         if (frame == null) { b.expected--; checkBurst(b); return }
         b.received++
+        b.queued.incrementAndGet()
         mergeExec.execute {
-            if (b.failed) return@execute
-            try {
+            if (!b.failed) try {
                 val m = b.merger
-                if (m == null) b.merger = BurstMerger(frame, b.deghost) else m.add(frame)
+                if (m == null) b.merger = when {
+                    b.light != LightMode.OFF -> LightStack(frame, b.light, b.align)
+                    b.total == 1 -> PlainFrame(frame)
+                    else -> BurstMerger(frame, b.deghost)
+                } else m.add(frame)
             } catch (e: Throwable) {
                 // Out of memory or a size mismatch: keep what was merged so far.
                 if (b.merger == null) b.failed = true
             }
+            b.queued.decrementAndGet()
+            b.next?.let { handler.post(it) }
         }
         checkBurst(b)
     }
@@ -1724,8 +1901,7 @@ class CameraEngine(private val ctx: Context, private val renderer: PreviewRender
             b.merger = null
             val tm = ToneMapper(b.ev)
             var bmp = Bitmap.createBitmap(img.w, img.h, Bitmap.Config.ARGB_8888)
-            val row = IntArray(img.w)
-            for (y in 0 until img.h) { tm.row(img, y, row); bmp.setPixels(row, 0, img.w, 0, y, img.w, 1) }
+            tm.fill(img, bmp)
             b.crop?.let { bmp = centerCrop(bmp, it) }
             val filter = !b.params.isIdentity && b.intensity > 0f
             val mask = if (b.virtualF > 0f) virtualMask(bmp, b.orientation) else null
@@ -1739,13 +1915,18 @@ class CameraEngine(private val ctx: Context, private val renderer: PreviewRender
                 val info = infoFromResult(b.result, b.focal35)
                 markBitmap(bmp, b.orientation, b.mirror, b.mark, info)?.let { bmp = it; upright = true }
             }
+            val card = b.card.copy(
+                frames = img.frames, iso = b.result?.get(CaptureResult.SENSOR_SENSITIVITY) ?: 0, exposureNs = b.result?.get(CaptureResult.SENSOR_EXPOSURE_TIME) ?: 0L,
+                liftEv = b.ev, nr = b.result?.get(CaptureResult.NOISE_REDUCTION_MODE), edge = b.result?.get(CaptureResult.EDGE_MODE),
+                filter = if (filter) b.card.filter else "", filterPct = (b.intensity * 100).roundToInt(), cropped = b.crop != null,
+                virtualF = if (mask != null) b.virtualF else 0f, marked = upright, mirrored = b.mirror)
             val bos = ByteArrayOutputStream(bmp.width * bmp.height / 2)
             bmp.compress(Bitmap.CompressFormat.JPEG, b.quality, bos)
             bmp.recycle()
             val jpeg = bos.toByteArray()
             uri = MediaStoreSaver.newImage(ctx, b.name + ".jpg", "image/jpeg")
             if (uri != null) {
-                ctx.contentResolver.openOutputStream(uri)?.use { it.write(jpeg) }
+                writeJpeg(uri, jpeg, card)
                 writeMergedExif(uri, b, img.frames)
                 if (upright) setUpright(uri)
                 finishExif(uri, b.mirror && !upright, b.location)
@@ -1774,7 +1955,8 @@ class CameraEngine(private val ctx: Context, private val renderer: PreviewRender
                 e.setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, now)
                 b.result?.let { r ->
                     r.get(CaptureResult.SENSOR_SENSITIVITY)?.let { e.setAttribute(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, it.toString()) }
-                    r.get(CaptureResult.SENSOR_EXPOSURE_TIME)?.let { e.setAttribute(ExifInterface.TAG_EXPOSURE_TIME, (it / 1e9).toString()) }
+                    val n = if (b.light != LightMode.OFF) frames else 1   // 빛 쌓기: the light of all frames together
+                    r.get(CaptureResult.SENSOR_EXPOSURE_TIME)?.let { e.setAttribute(ExifInterface.TAG_EXPOSURE_TIME, (it * n / 1e9).toString()) }
                     r.get(CaptureResult.LENS_APERTURE)?.let { e.setAttribute(ExifInterface.TAG_F_NUMBER, it.toString()) }
                     r.get(CaptureResult.LENS_FOCAL_LENGTH)?.let { e.setAttribute(ExifInterface.TAG_FOCAL_LENGTH, "${(it * 100).roundToInt()}/100") }
                 }
@@ -1877,6 +2059,9 @@ class CameraEngine(private val ctx: Context, private val renderer: PreviewRender
         private const val PREVIEW_MAX_EXPOSURE = 100_000_000L
         /** How long a mode must stay before its maker extension session opens (dials pass 야간 / 스마트 quickly). */
         const val EXT_SETTLE_MS = 300L
+        /** How long a mode change or leaving the app waits for a photo that is still being exposed. */
+        private const val SHOT_WAIT_MS = 4000L
+        private const val LOST_MS = 15_000L
 
         /**
          * Last line of defence: the framework's extension session runs its start-up on its own thread and throws there

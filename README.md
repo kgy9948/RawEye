@@ -10,7 +10,7 @@
 ![Android](https://img.shields.io/badge/Android-13%2B-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)
 ![Camera2](https://img.shields.io/badge/API-Camera2-1A73E8)
-![Version](https://img.shields.io/badge/version-1.6.1-orange)
+![Version](https://img.shields.io/badge/version-1.7.0-orange)
 ![Tested](https://img.shields.io/badge/tested%20on-Galaxy%20S24%20Ultra-1428A0?logo=samsung&logoColor=white)
 ![UI](https://img.shields.io/badge/UI-한국어%20%7C%20English-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
@@ -39,6 +39,17 @@
 ---
 
 ## ✨ 기능
+
+### 1.7.0 새 기능
+
+| | |
+|---|---|
+| 🧾 **사진 성분표** | JPEG마다 몇 장을 합쳤는지, 노이즈 처리 · 선명하게 · 필터를 얼마나 썼는지, 제조사 AI나 배경 흐림을 썼는지 적습니다(XMP). 뷰어에서 사진 아래 글자를 누르면 보이고, 저장한 뒤로 그림이 바뀌었는지도 알려 줍니다. 위치 · 이름은 적지 않고, 설정 › 사진에서 끌 수 있습니다. 전자 서명이 아니므로 증거로 쓸 수는 없습니다 |
+| 🔍 **확대 · 두 장 비교** | RawEye 뷰어에서 두 손가락이나 두 번 누르기로 확대. '두 장 비교'는 두 사진의 같은 곳을 함께 확대합니다 |
+| 📝 **장면 메모** | 빠른 설정 › 장면 메모에 적어 두면 찍는 사진마다 그 글이 들어가고(다른 사진 앱에서도 설명으로 보임), 뷰어의 '메모로 찾기'로 모아 봅니다. 이미 찍은 사진에 적는 메모는 파일을 고치지 않고 앱 안에만 둡니다 |
+| ⏪ **순간 앞뒤** | 빠른 설정에서 켜면 셔터 1.5초 전부터 0.6초 뒤까지 화면에 보인 그림 중에서 고를 수 있습니다. 고른 것만 저장하고, 셔터로 찍은 사진은 따로 그대로 있습니다. 화면 그림이라 긴 쪽 1600화소까지입니다 |
+| 🖌️ **노출 붓** | 노출 브라케팅(설정 › 트윅)으로 찍은 사진을 뷰어에서 열면 나옵니다. 칠한 곳만 더 밝게 · 어둡게 찍힌 사진에서 가져와 새 파일로 저장합니다. 밝기를 억지로 올리는 것이 아니라 실제로 찍힌 빛입니다 |
+| 🧪 **빛 쌓기** (실험실) | 짧은 사진을 2 ~ 30초 이어 찍어 빛 궤적이나 흐르는 물을 한 장으로. 처음엔 꺼져 있습니다. 사진 사이 틈 때문에 빛줄기가 점선처럼 보일 수 있습니다 |
 
 ### 1.0.0 하이라이트
 
@@ -105,7 +116,7 @@
 또는 PC에서:
 
 ```powershell
-adb install -r RawEye-1.6.1.apk
+adb install -r RawEye-1.7.0.apk
 ```
 
 > [!TIP]
@@ -167,9 +178,9 @@ JVM 단위 테스트와 Robolectric/Roborazzi UI 스냅샷(`app/build/ui-snapsho
 ### 프로젝트 구조
 
 ```text
-camera/  LensCaps · CameraEngine · BurstMerger · Night · PhotoMark(사진 꾸미기) · VirtualAperture · VideoPresets · Models
+camera/  PhotoCard(사진 성분표) · ExposureBrush · LightStack · LensCaps · CameraEngine · BurstMerger · Night · PhotoMark(사진 꾸미기) · VirtualAperture · VideoPresets · Models
 gl/      EglCore · FilterProgram(공용 색 셰이더) · PreviewRenderer · PhotoFilterProcessor
-media/   VideoRecorder · MediaStoreSaver · FolderSink · RealCamMedia · QrScanner · LocationTracker
+media/   PhotoWriter · MemoStore · MomentRing · VideoRecorder · MediaStoreSaver · FolderSink · RealCamMedia · QrScanner · LocationTracker
 remote/  RealConnect (RemoteHost · RemoteProto · 뷰어)
 filter/  필터 파라미터 · 필름 프리셋 · PresetCodec(공유 코드)
 ui/      Compose 화면 (테마 Skins*, 촬영 화면, 설정 프레임, RealConnect DISP, 오버레이, NaturalFrame 회전)
@@ -189,6 +200,7 @@ I18n.kt  언어 선택 · tx / txf
 * SLR · 스냅샷 모드에서도 볼륨 키와 RealConnect 셔터는 바로 찍습니다(누르고 있는 동작이 없으므로).
 * 슬로 모션은 렌즈가 빠른 프레임을 일반 앱에 열어 줄 때만 고를 수 있고, 120fps 이상의 고속 전용 모드에서는 노출이 자동입니다. 1.4.0의 슬로 모션 · AV1은 실제 기기에서 아직 확인하지 못했습니다.
 * LUT는 10-bit HDR과 슬로 모션 파일에는 입힐 수 없습니다(화면에만 보임).
+* 1.7.0의 순간 앞뒤 · 노출 붓 · 빛 쌓기는 에뮬레이터와 만든 사진으로만 확인했습니다. 실제 휴대폰의 속도 · 발열 · 손떨림에서는 아직 확인하지 못했습니다.
 * 영어 번역은 앱 화면 문구 전체를 담았지만, 아직 실제 기기에서 모든 화면을 확인하지는 않았습니다.
 
 ---
@@ -200,6 +212,10 @@ Settings › Design › Language (follows the phone by default; English from the
 By default it uses only well-defined math (multi-frame align + average, tone curves, colour matrices, film grain) and no scene AI;
 the preview, photos and videos share one GPU shader, so what you see is what is saved.
 
+- **Photo facts** (1.7.0): every JPEG says how many frames were merged, how much noise reduction, sharpening and filter went in, and whether the maker's AI or background blur was used (XMP). Tap the words under a photo in the viewer; it also tells whether the picture changed after saving. Not a digital signature. Can be turned off in Settings › Photo.
+- **Viewer** (1.7.0): pinch and double-tap zoom, **Compare two** (one zoom for both), **Exposure brush** for exposure brackets (real light from the brighter or darker shot, saved as a new file) and search by **Scene note** (the same words in every photo until you change them).
+- **Around the shutter** (1.7.0, off by default): pick a better moment from 1.5 s before to 0.6 s after the press, at viewfinder size (up to 1600 px). Your photo is kept separately.
+- **Light stacking** (1.7.0, Labs): many short frames become light trails or flowing water. Gaps between frames can make trails look dotted.
 - **First-run setup** (1.3.0): language, theme, permissions (with what each is for), shooting modes, photo format, shutter sound, video quality, storage location, remote shutter, lenses and Labs (system tuning keeps its warnings), then a summary. Every step can be skipped; reopen it from Settings › Design › Start or Settings › About › Run setup again.
 - **Use on the lock screen** (1.5.0, off by default): shoot while the phone stays locked. Only what you just shot is visible; older photos, sharing and settings ask for the unlock first. Once on, the app icon, the side (power) button, a lock screen shortcut and the Quick Settings tile all open it without the unlock (1.6.1). Turn it on in Settings › Shooting assist › Lock screen, where each way is explained step by step. Where the phone maker demands an unlock for a shortcut, no app can change that. Checked on the emulator, not yet on a Galaxy.
 - **Professional filming tools** (1.4.0): shutter angle, false colour, safe area, five grids, peaking colours, .cube LUTs (preview or baked in), left/right audio meter and recording level, timecode track, slow motion where the lens allows it, time-lapse, and smooth focus/zoom moves between two points. They open from one row above the pro-video shutter. Slow motion and AV1 have not been checked on a real phone yet.
@@ -215,7 +231,7 @@ the preview, photos and videos share one GPU shader, so what you see is what is 
 - **Video**: every size and frame rate the device exposes (up to 8K / 120 fps), HEVC / H.264, 10-bit HLG, Log, OIS / EIS, recording presets with share codes.
 - **Virtual aperture** (optional), volume-key shortcuts, auto-off, film / B&W / colour-point filters and a look editor.
 
-Install `RawEye-1.6.1.apk` from Releases. Since 1.0.1 the app tells you when a newer release is out (red dot on the settings button); since 1.0.2 its Install button downloads, checks and installs it. Build with `./gradlew assembleRelease` (JDK 17+, SDK 35); without the release keystore the APK is debug-signed.
+Install `RawEye-1.7.0.apk` from Releases. Since 1.0.1 the app tells you when a newer release is out (red dot on the settings button); since 1.0.2 its Install button downloads, checks and installs it. Build with `./gradlew assembleRelease` (JDK 17+, SDK 35); without the release keystore the APK is debug-signed.
 Version numbers restarted at 1.0.0 after 1.6.0; it installs over 1.6.0 and keeps your settings.
 
 ---

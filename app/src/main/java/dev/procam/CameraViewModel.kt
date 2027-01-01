@@ -224,6 +224,17 @@ class CameraViewModel @JvmOverloads constructor(
             }
         }
         override fun onRemoteFrame(bmp: Bitmap) { remote.onFrame(bmp) }
+        override fun onMomentFrame(bmp: Bitmap, t: Long) {
+            try {
+                momentExec.execute {
+                    try {
+                        val out = java.io.ByteArrayOutputStream(600_000)
+                        bmp.compress(Bitmap.CompressFormat.JPEG, 92, out)
+                        if (renderer.momentEnabled) momentRing.add(dev.procam.media.MomentRing.Frame(t, out.toByteArray(), bmp.width, bmp.height))
+                    } catch (_: Throwable) {} finally { renderer.momentBusy.set(false) }
+                }
+            } catch (_: Throwable) { renderer.momentBusy.set(false) }
+        }
     })
 
     // ---------------- RealConnect (camera side)
@@ -327,6 +338,7 @@ class CameraViewModel @JvmOverloads constructor(
         override fun onCaptureProgress(done: Int, total: Int, plan: NightPlan?) {
             main.post { nightProgress = if (total == 0 || plan == null) null else NightProgress(done, total, plan) }
         }
+        override fun onLight(part: Float, frames: Int) { main.post { light = if (part < 0f) null else LightProgress(part, frames) } }
         override fun onPreviewStarted(spec: SessionSpec) { main.post { lastGoodLensId = spec.lens.id; failedLensIds.remove(spec.lens.id); endSwitch() } }
         override fun onLensFailed(spec: SessionSpec) { main.post { recoverFrom(spec) } }
         override fun onExtensionFailed(spec: SessionSpec) {
@@ -358,6 +370,82 @@ class CameraViewModel @JvmOverloads constructor(
         }
         recordingMic = m
         engine.setPreferredMic(m)
+    }
+
+    // ---------------- 순간 앞뒤
+    private val momentRing = dev.procam.media.MomentRing()
+    private val momentExec = java.util.concurrent.Executors.newSingleThreadExecutor()
+    /** Frames around the last press, until the next one (or the app closes). */
+    var moment by mutableStateOf<dev.procam.media.MomentRing.Moment?>(null); internal set
+    var momentOpen by mutableStateOf(false)
+    private var momentJob: Job? = null
+    /** Runs only where a photo is taken from what is on screen; never over the lock screen or on a hot phone. */
+    private fun syncMoments() {
+        val on = resumed && photo.moments && !lockMode && !mode.isVideo && mode != CaptureMode.NIGHT && lightNow == dev.procam.camera.LightMode.OFF &&
+            thermal < android.os.PowerManager.THERMAL_STATUS_SEVERE
+        if (renderer.momentEnabled == on) return
+        renderer.momentEnabled = on
+        momentRing.clear()
+    }
+    /** The photo is already on its way when this runs: it only looks at frames that are in memory. */
+    private fun markMoment() {
+        if (!renderer.momentEnabled) return
+        val tap = android.os.SystemClock.uptimeMillis(); val wall = System.currentTimeMillis()
+        val deg = deviceOrientation.coerceAtLeast(0) / 90 * 90
+        val mirror = lens?.isFront == true && !photo.frontMirror   // the viewfinder shows the front camera like a mirror
+        val name = if (effectiveFilter.isIdentity) "" else currentPreset.name; val pct = (effectiveIntensity * 100).roundToInt()
+        momentRing.hold(tap)
+        momentJob?.cancel()
+        moment = null
+        momentJob = viewModelScope.launch {
+            // a phone busy with the photo delivers the "after" frames late: wait for them, but not for long
+            val end = tap + dev.procam.media.MomentRing.AFTER_MS
+            while (momentRing.last < end && android.os.SystemClock.uptimeMillis() < end + 1500) delay(60)
+            val f = momentRing.take(tap)
+            if (f.size >= 3) moment = dev.procam.media.MomentRing.Moment(f, tap, wall, deg, mirror, name, pct)
+        }
+    }
+    fun saveMoment(i: Int) {
+        val m = moment ?: return
+        val f = m.frames.getOrNull(i) ?: return
+        val memo = memo; val card = photo.card
+        viewModelScope.launch {
+            val at = m.tapWall + m.offsetMs(i)
+            val uri = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                dev.procam.media.PhotoWriter.save(getApplication(), f.jpeg,
+                    "PC_" + java.text.SimpleDateFormat("yyyyMMdd_HHmmss_SSS", java.util.Locale.US).format(java.util.Date(at)) + "_MOMENT",
+                    dev.procam.camera.PhotoCard(kind = dev.procam.camera.PhotoCard.Kind.MOMENT, span = m.offsetMs(i), filter = m.filter, filterPct = m.filterPct, mirrored = m.mirror, memo = memo),
+                    card, dev.procam.media.PhotoWriter.orientationOf(m.deg, m.mirror), at)
+            }
+            if (uri == null) toast(tx("저장하지 못했습니다")) else { lastUri = uri; loadThumb(uri); toast(tx("이 순간을 새 사진으로 저장했습니다")) }
+        }
+    }
+
+    // ---------------- 장면 메모
+    /** Goes into every photo from now on until it is changed or cleared. Not over the lock screen: it is the owner's text. */
+    var memo by mutableStateOf(if (lockMode) "" else prefs.memo); private set
+    var recentMemos by mutableStateOf(if (lockMode) emptyList() else prefs.recentMemos); private set
+    var memoOpen by mutableStateOf(false)
+    fun updateMemo(text: String) {
+        if (lockMode) return
+        val t = text.replace('\n', ' ').trim().take(MEMO_MAX)
+        memo = t; prefs.memo = t; engine.memo = t
+        if (t.isNotEmpty()) { recentMemos = (listOf(t) + recentMemos.filter { it != t }).take(8); prefs.recentMemos = recentMemos }
+    }
+
+    // ---------------- 🧪 빛 쌓기
+    data class LightProgress(val part: Float, val frames: Int)
+    var light by mutableStateOf<LightProgress?>(null); internal set
+    var lightMode by mutableStateOf(prefs.lightMode); private set
+    var lightSec by mutableIntStateOf(prefs.lightSec); private set
+    var lightAlign by mutableStateOf(prefs.lightAlign); private set
+    /** What the next press does (OFF = a normal photo). */
+    val lightNow: dev.procam.camera.LightMode get() = if (lab.lightStack && !mode.isVideo) lightMode else dev.procam.camera.LightMode.OFF
+    fun setLight(mode: dev.procam.camera.LightMode = lightMode, sec: Int = lightSec, align: Boolean = lightAlign) {
+        if (light != null) return
+        lightMode = mode; lightSec = sec; lightAlign = align
+        prefs.lightMode = mode; prefs.lightSec = sec; prefs.lightAlign = align
+        reconfigure(); syncMoments()
     }
 
     // ---------------- night mode
@@ -559,6 +647,7 @@ class CameraViewModel @JvmOverloads constructor(
             }
         }
         engine.onClipLength = { ms -> main.post { if (assist.timecode == TimecodeMode.RUN) { timecodeRunMs += ms; prefs.timecodeRunMs = timecodeRunMs } } }
+        engine.writeCard = photo.card; engine.memo = memo
         engine.exifArtist = photo.artist; engine.exifCopyright = photo.copyright
         // 엑스퍼트: digital zoom in photo modes shows a frame on the lens's own view (the engine keeps the preview wide)
         viewModelScope.launch { androidx.compose.runtime.snapshotFlow { frameLimit }.collect { engine.setFrameZoom(it) } }
@@ -621,6 +710,7 @@ class CameraViewModel @JvmOverloads constructor(
     // ---------------- lifecycle
     fun onResume() {
         resumed = true
+        syncMoments()
         lockOpen = lockMode
         hookFolderSink()
         // counters the lock-screen camera may have moved on meanwhile
@@ -641,6 +731,7 @@ class CameraViewModel @JvmOverloads constructor(
 
     fun onPause() {
         resumed = false
+        syncMoments()
         meter.stop(); cancelMove()
         try { power?.removeThermalStatusListener(thermalListener) } catch (_: Throwable) {}
         soundTrigger.stop()
@@ -657,6 +748,7 @@ class CameraViewModel @JvmOverloads constructor(
 
     override fun onCleared() {
         meter.stop()
+        momentExec.shutdown()
         soundTrigger.stop()
         remote.release()
         maskerInst?.close()
@@ -685,6 +777,7 @@ class CameraViewModel @JvmOverloads constructor(
             engine.configure(spec)
         }
         pushOverlays()
+        syncMoments()
     }
 
     /** Lenses whose vendor extension session failed to open this run (fall back to our own processing). */
@@ -694,6 +787,7 @@ class CameraViewModel @JvmOverloads constructor(
     fun extensionFor(l: LensCaps, m: CaptureMode = mode): ExtCaps? {
         val photo = photoFor(m)
         val tweaks = tweaksFor(m)
+        if (lightNow != dev.procam.camera.LightMode.OFF) return null   // 빛 쌓기 needs the plain frames
         if (photo.processing != Processing.AI_MAX || l.id in extFailedIds || l.isPhysical) return null
         return when (m) {
             CaptureMode.AUTO_AI, CaptureMode.AUTO, CaptureMode.PHOTO -> if (photo.format == PhotoFormat.JPEG && !photo.hiRes && tweaks.bracket == Bracket.OFF) l.photoExtension else null
@@ -741,7 +835,7 @@ class CameraViewModel @JvmOverloads constructor(
                 if (jpeg == null && raw == null) jpeg = l.jpegSize(photo.aspect)
                 val ratio = jpeg?.let { it.width.toFloat() / it.height } ?: photo.aspect.ratio
                 // Multi-frame merge replaces the ISP JPEG with a YUV burst we merge and encode ourselves.
-                val yuv = if (tweaks.merge && tweaks.bracket == Bracket.OFF && photo.format == PhotoFormat.JPEG && !hiRes) l.yuvSize(photo.aspect) else null
+                val yuv = if ((tweaks.merge && tweaks.bracket == Bracket.OFF || lightNow != dev.procam.camera.LightMode.OFF) && photo.format == PhotoFormat.JPEG && !hiRes) l.yuvSize(photo.aspect) else null
                 if (yuv != null) jpeg = null
                 val ratio2 = yuv?.let { it.width.toFloat() / it.height } ?: ratio
                 // No stream of the chosen aspect (e.g. 1:1): shoot the full 4:3 frame and centre-crop the photo.
@@ -1178,7 +1272,7 @@ class CameraViewModel @JvmOverloads constructor(
 
     fun updatePhoto(p: PhotoSettings) {
         val locChanged = p.location != photo.location
-        photo = p; prefs.savePhoto(p)
+        photo = p; prefs.savePhoto(p); engine.writeCard = p.card
         if (locChanged) { if (p.location && resumed) locationTracker.start() else if (!p.location) locationTracker.stop() }
         reconfigure()
     }
@@ -1388,6 +1482,7 @@ class CameraViewModel @JvmOverloads constructor(
     }
 
     private fun pushFilter() {
+        engine.filterName = if (effectiveFilter.isIdentity) "" else currentPreset.name
         renderer.params = effectiveFilter
         renderer.intensity = effectiveIntensity
     }
@@ -1557,7 +1652,7 @@ class CameraViewModel @JvmOverloads constructor(
 
     // ---------------- shutter gestures (photo modes): hold / slide left · right · up
     /** Shutter hold and slides apply here (not in video or night mode, nor while a timer / interval / clip runs). */
-    val shutterGestures: Boolean get() = !mode.isVideo && mode != CaptureMode.NIGHT && !mode.holdView && countdown == 0 && intervalJob == null && !recording
+    val shutterGestures: Boolean get() = !mode.isVideo && mode != CaptureMode.NIGHT && !mode.holdView && lightNow == dev.procam.camera.LightMode.OFF && countdown == 0 && intervalJob == null && !recording
 
     private var burstJob: Job? = null
     /** Photos taken by the running burst (-1 = no burst). */
@@ -1656,6 +1751,7 @@ class CameraViewModel @JvmOverloads constructor(
             if (recording) engine.stopRecording() else { meter.stop(); engine.startRecording(deviceOrientation) }
             return
         }
+        if (light != null) { engine.stopLight(); return }
         if (countdown > 0) { timerJob?.cancel(); countdown = 0; return }
         if (steadyJob != null) { steadyJob?.cancel(); steadyJob = null; waitingSteady = false; toast(tx("흔들림 대기를 취소했습니다")); return }
         if (intervalJob != null) { stopInterval(); toast(txf("인터벌 촬영 중지 · {0}장", intervalDone)); return }
@@ -1758,7 +1854,7 @@ class CameraViewModel @JvmOverloads constructor(
     /** System thermal status (PowerManager.THERMAL_STATUS_*). */
     var thermal by mutableIntStateOf(0); private set
     private fun onThermal(st: Int) {
-        thermal = st
+        thermal = st; syncMoments()
         if (!assist.heatWarn) return
         val now = android.os.SystemClock.elapsedRealtime()
         if (st >= android.os.PowerManager.THERMAL_STATUS_CRITICAL && recording) {
@@ -1810,7 +1906,7 @@ class CameraViewModel @JvmOverloads constructor(
     val intervalTotal: Int get() = tweaks.intervalCount
 
     /** Something is running that must not be cut off by 자동 종료 (recording, interval, timer, saving, a RealConnect viewer). */
-    val busyForAutoOff: Boolean get() = recording || intervalDone >= 0 || countdown > 0 || processing > 0 || remoteViewer != null
+    val busyForAutoOff: Boolean get() = recording || intervalDone >= 0 || countdown > 0 || processing > 0 || light != null || remoteViewer != null
 
     private fun startInterval() {
         val every = tweaks.intervalSec
@@ -1837,7 +1933,9 @@ class CameraViewModel @JvmOverloads constructor(
 
     private fun shoot() {
         if (!mode.isVideo && filmBlocked) { filmNudge(); return }
-        if (mode == CaptureMode.NIGHT) {
+        if (lightNow != dev.procam.camera.LightMode.OFF) {
+            if (light == null) engine.captureLight(deviceOrientation, effectiveFilter, effectiveIntensity, lightNow, lightSec, lightAlign)
+        } else if (mode == CaptureMode.NIGHT) {
             if (nightProgress != null) return
             engine.captureNight(deviceOrientation, effectiveFilter, effectiveIntensity, onTripod, photo.nightBright, previewLuma)
         } else if (wantsScreenFlash()) {
@@ -1854,6 +1952,7 @@ class CameraViewModel @JvmOverloads constructor(
             }
         } else {
             engine.capture(deviceOrientation, effectiveFilter, effectiveIntensity)
+            markMoment()
         }
     }
 
@@ -1869,7 +1968,7 @@ class CameraViewModel @JvmOverloads constructor(
     fun resetShooting() {
         if (recording) return
         prefs.removeShooting()
-        photo = prefs.loadPhoto(); video = prefs.loadVideo(); tweaks = prefs.loadTweaks()
+        photo = prefs.loadPhoto(); engine.writeCard = photo.card; video = prefs.loadVideo(); tweaks = prefs.loadTweaks()
         filterId = prefs.filterId; filterIntensity = prefs.filterIntensity; customParams = prefs.loadCustom()
         virtualF = prefs.virtualF; virtualFPhoto = prefs.virtualFPhoto; virtualFManual = prefs.virtualFManual
         videoProgram = prefs.videoProgram
@@ -1892,6 +1991,7 @@ class CameraViewModel @JvmOverloads constructor(
         SystemLabs.restoreAll(getApplication())   // 실험실 시스템 값: put the phone's own values back before the switches are forgotten
         LockCamera.setEnabled(getApplication(), false)
         prefs.clearAll()
+        dev.procam.media.MemoStore.clear(getApplication())
         restart()
     }
 
@@ -1976,6 +2076,7 @@ class CameraViewModel @JvmOverloads constructor(
 
     companion object {
         const val CUSTOM_ID = "custom"
+        const val MEMO_MAX = 80
         /** 🧪 흔들림이 멈추면 촬영: the phone counts as steady below this turn rate (rad/s, fast gyro average). */
         const val STEADY_RAD_S = 0.05f
     }
@@ -2005,7 +2106,9 @@ class CameraViewModel @JvmOverloads constructor(
     // ---------------- 실험실
     fun updateLab(l: LabSettings) {
         if (l.soundShutter && !lab.soundShutter) { soundTrigger.failed = false; soundFailNoted = false }
+        val wasLight = lightNow
         lab = l; prefs.saveLab(l)
+        if (lightNow != wasLight) reconfigure()
         syncSoundTrigger()
         if (!recording && mode !in modes) changeMode(modes[1])
         if (!l.labPresets && currentPreset.category == FilterCategory.LAB) selectFilter(FilterPresets.ORIGINAL.id)

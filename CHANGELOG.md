@@ -1,5 +1,27 @@
 # RawEye 변경 사항
 
+## 1.7.0 (2027-01-01) — 사진 성분표 · 노출 붓 · 순간 앞뒤 · Photo facts, exposure brush, around the shutter
+* **사진 성분표**: 찍을 때 몇 장을 합쳤는지, 노이즈 처리 · 선명하게 · 필터를 얼마나 썼는지, 제조사 AI나 배경 흐림을 썼는지 JPEG 안에 적습니다. RawEye 뷰어에서 사진 아래 글자를 누르면 보이고, 저장한 뒤로 그림이 바뀌었는지도 알려 줍니다. 위치 · 이름은 적지 않습니다. 설정 › 사진에서 끌 수 있습니다.
+* **뷰어에서 확대 · 두 장 비교**: 두 손가락이나 두 번 누르기로 확대합니다. '두 장 비교'는 두 사진의 같은 곳을 함께 확대합니다.
+* **장면 메모**: 빠른 설정에서 적어 두면 찍는 사진마다 그 글이 들어가고, 뷰어에서 그 글로 찾습니다. 이미 찍은 사진의 메모는 파일을 고치지 않고 앱 안에만 둡니다.
+* **순간 앞뒤**(처음엔 꺼짐): 셔터 1.5초 전부터 0.6초 뒤까지의 화면에서 더 좋은 순간을 골라 따로 저장합니다. 셔터로 찍은 사진은 그대로 있습니다.
+* **노출 붓**: 노출 브라케팅으로 찍은 사진에서 어두운 곳은 밝게 찍힌 사진에서, 밝은 곳은 어둡게 찍힌 사진에서 손가락으로 가져와 새 사진으로 저장합니다.
+* **🧪 빛 쌓기**(실험실, 처음엔 꺼짐): 짧은 사진을 이어 찍어 빛 궤적이나 흐르는 물을 한 장으로 만듭니다. 빛줄기가 점선처럼 끊겨 보일 수 있습니다.
+* **고친 것**: 합성 사진에서 노출 보정(EV)이 두 번 들어가던 문제, 합성을 켠 채로(처음 설정) 연속 촬영이 되지 않던 문제, 찍자마자 모드를 바꾸거나 앱을 나가면 사진이 사라질 수 있던 문제, RAW로 노출 5장을 찍으면 끝나지 않고 셔터가 막힐 수 있던 문제, 큰 글자에서 뷰어 제목이 잘리던 문제.
+* 합성 사진을 만드는 계산을 여러 코어로 나눠 더 빨리 저장합니다.
+* 확인 범위: Android 에뮬레이터와 만든 사진으로 확인했습니다. 실제 휴대폰에서는 아직 확인하지 못했습니다.
+
+---
+* **Photo facts**: each JPEG says how many frames were merged, how much noise reduction, sharpening and filter went in, and whether the maker's AI or background blur was used. Tap the words under a photo in RawEye's viewer; it also tells whether the picture changed after it was saved. No place or name is written. Can be turned off in Settings › Photo.
+* **Zoom and Compare two in the viewer**: zoom with two fingers or a double tap. Compare two zooms into the same spot of both photos.
+* **Scene note**: words set in the quick menu go into every photo you take, and the viewer finds photos by them. Notes on photos you already took stay inside the app; the file is not changed.
+* **Around the shutter** (off at first): pick a better moment from 1.5 s before to 0.6 s after the press and save it separately. The photo you took stays as it is.
+* **Exposure brush**: with a finger, take dark areas of an exposure bracket from the brighter shot and bright areas from the darker one, saved as a new photo.
+* **🧪 Light stacking** (Labs, off at first): many short frames become light trails or flowing water in one picture. Trails can look dotted.
+* **Fixed**: exposure compensation counted twice in merged photos; burst shooting did not work with the merge on (the default); a photo could be lost when the mode changed or the app closed right after the press; a five-shot RAW bracket could hang and block the shutter; the viewer's title was cut off with large letters.
+* Merged photos are computed on several cores and saved sooner.
+* Checked on the Android emulator and with made-up pictures, not yet on a real phone.
+
 ## 1.6.2 (2026-12-26) — Android 개발자 확인 안내 · Android developer verification notice
 * 앱을 아이콘으로 열면 Google 의 'Android 개발자 확인' 제도를 알려 주는 안내가 나옵니다. 이번만 닫기 · 다음 업데이트까지 닫기 · 평생 보지 않기 중에서 고르고, 설정에서 다시 볼 수 있습니다. 잠금 화면 카메라 · 측면 버튼으로 열 때는 나오지 않습니다
 

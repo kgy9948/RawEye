@@ -212,6 +212,17 @@ fun quickSpec(vm: CameraViewModel, extras: Boolean, onFilter: () -> Unit): Quick
         }
     }
     if (extras) items += QuickItem("filter", tx("필터"), vm.currentPreset.name, {}, action = onFilter)
+    // (after everything that was there before, so nothing known moves)
+    if (!vm.mode.isVideo && vm.mode != CaptureMode.NIGHT) {
+        if (!vm.lockMode) {
+            add("moment", tx("순간 앞뒤"), if (vm.photo.moments) tx("켬") else tx("끔")) {
+                Chip(tx("끔"), !vm.photo.moments) { vm.updatePhoto(vm.photo.copy(moments = false)) }
+                Chip(tx("켬"), vm.photo.moments) { vm.updatePhoto(vm.photo.copy(moments = true)) }
+            }
+            items += QuickItem("memo", tx("장면 메모"), vm.memo.ifEmpty { tx("없음") }, {}, action = { vm.memoOpen = true })
+        }
+        if (vm.lab.lightStack) add("light", tx("빛 쌓기"), lightText(vm)) { LightControl(vm) }
+    } else if (vm.mode == CaptureMode.NIGHT && vm.lab.lightStack) add("light", tx("빛 쌓기"), lightText(vm)) { LightControl(vm) }
     // RealCam 심플 keeps the quick menu to the few everyday choices
     if (Themes.skin == Skin.SIMPLE) return QuickSpec(items.filter { it.key in SIMPLE_QUICK ||
         it.key == "speed" && vm.video.speed != dev.procam.camera.VideoSpeed.NORMAL }, emptyList())   // the way back to normal speed
@@ -246,7 +257,7 @@ private fun open(item: QuickItem, sel: String?, set: (String?) -> Unit) {
 fun QuickListLayout(spec: QuickSpec) {
     Column(
         Modifier.padding(horizontal = 10.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp))
-            .background(PanelBg).padding(vertical = 10.dp).testTag("quickPanel"),
+            .background(PanelBg).heightIn(max = 520.dp).frameSafeVerticalScroll(rememberScrollState()).padding(vertical = 10.dp).testTag("quickPanel"),
     ) {
         spec.items.forEach { it ->
             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {

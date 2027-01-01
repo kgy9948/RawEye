@@ -32,6 +32,8 @@ class PreviewRenderer(private val callback: Callback) {
         fun onSegFrame(bmp: android.graphics.Bitmap) {}
         /** The filtered preview for RealConnect (upright, reused bitmap). Clear [remoteBusy] when done with it. */
         fun onRemoteFrame(bmp: android.graphics.Bitmap) {}
+        /** 순간 앞뒤: the viewfinder picture at [t] (uptime ms). Clear [PreviewRenderer.momentBusy] when done with [bmp]. */
+        fun onMomentFrame(bmp: android.graphics.Bitmap, t: Long) {}
     }
 
     private val thread = HandlerThread("RawEye-GL").apply { start() }
@@ -111,6 +113,15 @@ class PreviewRenderer(private val callback: Callback) {
     private var remoteBuf: ByteBuffer? = null
     private var remoteBmp: android.graphics.Bitmap? = null
     private var remoteLast = 0L
+    /** 순간 앞뒤: hand the filtered picture (no guides) to [Callback.onMomentFrame]; nothing is drawn or kept while off. */
+    @Volatile var momentEnabled: Boolean = false
+    val momentBusy = java.util.concurrent.atomic.AtomicBoolean(false)
+    private var momentFbo = 0
+    private var momentTex = 0
+    private var momentBuf: ByteBuffer? = null
+    private var momentBmp: android.graphics.Bitmap? = null
+    private var momentLast = 0L
+    private var momentStep = dev.procam.media.MomentRing.STEP_MS
     private val flipM = FloatArray(16).also { Matrix.setIdentityM(it, 0); Matrix.scaleM(it, 0, 1f, -1f, 1f) }
 
     private val pendingFrames = AtomicInteger(0)
@@ -224,6 +235,7 @@ class PreviewRenderer(private val callback: Callback) {
             freeScanFbo()
             freeBokeh()
             freeRemote()
+            freeMoment()
             if (lutTex != 0) { GLES20.glDeleteTextures(1, intArrayOf(lutTex), 0); lutTex = 0; lutSize = 0; lutUp = null }
             if (histFbo != 0) {
                 GLES20.glDeleteFramebuffers(1, intArrayOf(histFbo), 0)
@@ -331,6 +343,51 @@ class PreviewRenderer(private val callback: Callback) {
         if (remoteEnabled && !remoteBusy.get()) {
             val now = android.os.SystemClock.uptimeMillis()
             if (now - remoteLast >= remoteIntervalMs) { remoteLast = now; remoteFrame(prog, p, inten, view, cw, ch, texelW, texelH, time, bk) }
+        }
+        if (momentEnabled) {
+            val now = android.os.SystemClock.uptimeMillis()
+            if (now - momentLast >= momentStep && !momentBusy.get()) { momentLast = now; momentFrame(prog, p, inten, cw, ch, texelW, texelH, time, now) }
+        } else if (momentBmp != null && !momentBusy.get()) freeMoment()
+    }
+
+    // ------------------------------------------------------------------ 순간 앞뒤
+
+    private fun freeMoment() {
+        if (momentFbo != 0) { GLES20.glDeleteFramebuffers(1, intArrayOf(momentFbo), 0); GLES20.glDeleteTextures(1, intArrayOf(momentTex), 0) }
+        momentFbo = 0; momentTex = 0; momentBuf = null; momentBmp = null
+    }
+
+    private fun momentFrame(prog: FilterProgram, p: FilterParams, inten: Float, cw: Int, ch: Int, tw: Float, th: Float, time: Float, now: Long) {
+        try {
+            val e = egl ?: return
+            e.makeCurrent(display ?: pbuffer!!)
+            val long = maxOf(cw, ch).coerceAtLeast(1)
+            val k = minOf(1f, dev.procam.media.MomentRing.LONG_SIDE / long.toFloat())
+            val w = (cw * k).toInt() and 1.inv(); val h = (ch * k).toInt() and 1.inv()
+            if (w <= 0 || h <= 0) return
+            if (momentBmp?.let { it.width == w && it.height == h } != true) {
+                freeMoment()
+                val (f, t) = makeTarget(w, h); momentFbo = f; momentTex = t
+                momentBuf = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
+                momentBmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+            }
+            val buf = momentBuf ?: return
+            val bmp = momentBmp ?: return
+            val t0 = System.nanoTime()
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, momentFbo)
+            GLES20.glViewport(0, 0, w, h)
+            prog.draw(oesTex, texMatrix, flipM, p, inten, Overlays(), tw, th, w, h, time)
+            buf.position(0)
+            GLES20.glReadPixels(0, 0, w, h, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf)
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+            buf.position(0)
+            bmp.copyPixelsFromBuffer(buf)
+            // a slow GPU gets fewer of these: never more than about a tenth of its time
+            momentStep = maxOf(dev.procam.media.MomentRing.STEP_MS, (System.nanoTime() - t0) / 1_000_000L * 10).coerceAtMost(500L)
+            momentBusy.set(true)
+            callback.onMomentFrame(bmp, now)
+        } catch (_: Throwable) {
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
         }
     }
 

@@ -281,6 +281,7 @@ private fun CameraScreenContent(vm: CameraViewModel, orientationOverride: Int?) 
                                 enter = fadeIn(), exit = fadeOut(),
                             ) { SkinTapAdjust(vm, setOf(HintPlace.BOTTOM)) }
                             vm.qr?.let { QrChip(vm, it) }
+                            ShotChips(vm)
                             SkinNightHint(vm, setOf(HintPlace.BOTTOM, HintPlace.BOTTOM_START, HintPlace.BOTTOM_END))
                         }
                         val bottomQuick = panel == Panel.QUICK && skin.quickAtBottom && !lensPicker
@@ -348,6 +349,15 @@ private fun CameraScreenContent(vm: CameraViewModel, orientationOverride: Int?) 
                 )
             }
         }
+        val mo = vm.moment
+        if (vm.momentOpen && mo != null) {
+            val touch = remember { TouchFlag() }
+            val mf = rememberSettledFrame(frame, touch)
+            Box(Modifier.fillMaxSize().trackTouch(touch).rotateLayout(rememberFrameAnim(mf))) {
+                val i = safe.turned(mf)
+                Box(Modifier.fillMaxSize().background(Color.Black).padding(i.left, i.top, i.right, i.bottom)) { SkinText(false) { MomentScreen(mo, onSave = { vm.saveMoment(it); vm.momentOpen = false }) { vm.momentOpen = false } } }
+            }
+        } else if (vm.momentOpen) vm.momentOpen = false
         if (showSettings) {
             // Settings follow the phone, but only once it is held still and no finger is on the screen:
             // a wobble while scrolling must not flip the page mid-gesture.
@@ -366,6 +376,12 @@ private fun CameraScreenContent(vm: CameraViewModel, orientationOverride: Int?) 
                 Box(Modifier.fillMaxSize().background(ScreenBg).padding(if (vf == 90) 0.dp else i.left, i.top, if (vf == -90) 0.dp else i.right, i.bottom)) {
                     SkinText(false) { PhotoViewer(vm) }
                 }
+            }
+        }
+        if (vm.memoOpen) {
+            Box(Modifier.fillMaxSize().rotateLayout(fa)) {
+                val i = safe.turned(frame)
+                Box(Modifier.fillMaxSize().padding(i.left, i.top, i.right, i.bottom)) { SkinText(false) { MemoSheet(vm.memo, vm.recentMemos, forNext = true, onDone = { vm.updateMemo(it); vm.memoOpen = false }) { vm.memoOpen = false } } }
             }
         }
     }

@@ -310,6 +310,20 @@ private fun PhotoPage(vm: CameraViewModel) {
         }
         ProcessingChoice(p.processing, note) { vm.updatePhoto(p.copy(processing = it)) }
     }
+    Header(tx("기록과 고르기"))
+    Group {
+        Toggle(tx("사진 성분표"), tx("몇 장을 합쳤는지, 노이즈 처리 · 필터를 얼마나 썼는지 JPEG 안에 적습니다. RawEye 뷰어에서 사진 아래 글자를 누르면 보입니다. 위치나 이름은 적지 않습니다"), p.card, true) { vm.updatePhoto(p.copy(card = it)) }
+        Divider()
+        Toggle(tx("순간 앞뒤"), tx("셔터를 누르기 1.5초 전부터 0.6초 뒤까지 화면에 보인 그림을 잠깐 들고 있다가, 찍은 뒤 더 좋은 순간을 고르게 합니다. 고른 것만 저장합니다. 켜 두면 배터리를 더 쓰고, 휴대폰이 뜨거우면 쉽니다"), p.moments, true) { vm.updatePhoto(p.copy(moments = it)) }
+        Divider()
+        Row(Modifier.fillMaxWidth().clickable { vm.memoOpen = true }.testTag("memoRow").padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(tx("장면 메모"), color = Ink, fontSize = 15.sp)
+                Text(keepAll(tx("찍는 사진마다 같은 글을 넣어 두고, 나중에 그 글로 찾습니다")), color = TextDim, fontSize = 12.sp, lineHeight = 16.sp)
+            }
+            Text(vm.memo.ifEmpty { tx("없음") }, color = Accent, fontSize = 14.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp))
+        }
+    }
     MarkSection(vm)
     Header(tx("편의 기능"))
     val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
@@ -798,7 +812,7 @@ private fun TweakPage(vm: CameraViewModel) {
     Header(tx("촬영 방식"))
     Group {
         Choice(tx("브라케팅"), when {
-            t.bracket.evSteps.isNotEmpty() -> tx("셔터 한 번에 노출을 바꿔 가며 따로 저장 · Lightroom 등에서 HDR 병합용 (RAW를 켜면 DNG도 함께)")
+            t.bracket.evSteps.isNotEmpty() -> tx("셔터 한 번에 노출을 바꿔 가며 따로 저장 · RawEye 뷰어의 노출 붓이나 Lightroom 등의 HDR 병합용 (RAW를 켜면 DNG도 함께)")
             t.bracket.focusSteps > 0 -> tx("가까운 곳 → 무한대로 초점을 옮겨 가며 따로 저장 · 접사 포커스 스태킹용 (삼각대 권장)")
             else -> tx("노출 또는 초점을 바꿔 여러 장을 한 번에 · 켜 두면 멀티프레임 합성·AI 최대 대신 동작합니다")
         }) {
@@ -959,6 +973,13 @@ private fun LabsPage(vm: CameraViewModel) {
             tx("녹화하는 동안 Android에 '지속 성능 모드'를 요청해 CPU · GPU를 최고 속도 대신 오래 버틸 수 있는 속도로 고정합니다. 긴 녹화에서 열 때문에 갑자기 느려지며 프레임이 끊기는 일이 줄어듭니다. 10초마다 발열 예보를 보고 30초 안에 성능 제한이 예상되면 알려 줍니다. 녹화가 끝나거나 앱을 나가면 저절로 풀리고, 바뀌어 남는 설정은 없습니다.") + "\n" +
                 if (sustained) tx("이 휴대폰: 지속 성능 모드 지원") else tx("이 휴대폰은 지속 성능 모드를 지원하지 않아 발열 예보만 동작합니다"),
             l.perfHold, true) { vm.updateLab(l.copy(perfHold = it)) }
+    }
+
+    Header(tx("빛 쌓기"))
+    Group {
+        Toggle("🧪 " + tx("빛 쌓기"),
+            tx("짧은 사진을 이어 찍어 긴 노출 한 장으로 만듭니다. 빛 궤적은 지나간 빛을 남기고, 흐름은 물과 사람을 부드럽게 지웁니다. 켜면 사진 모드의 빠른 설정에 '빛 쌓기'가 생깁니다. 사진 사이에 짧은 틈이 있어 빛줄기가 점선처럼 끊겨 보일 수 있고, 손에 들면 가장자리가 흐려질 수 있습니다."),
+            l.lightStack, true) { vm.updateLab(l.copy(lightStack = it)) }
     }
 
     SystemLabsSection(vm)

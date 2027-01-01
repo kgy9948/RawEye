@@ -12,8 +12,8 @@ android {
         applicationId = "dev.procam"
         minSdk = 33          // Galaxy S24 Ultra ships with Android 14 (API 34)
         targetSdk = 35
-        versionCode = 25
-        versionName = "1.6.2"
+        versionCode = 26
+        versionName = "1.7.0"
     }
 
     // The key every RealCam APK so far was signed with (cert SHA-256 2a8922…). Building on any PC with this key

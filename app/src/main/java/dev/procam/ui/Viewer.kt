@@ -20,6 +20,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -131,6 +133,10 @@ fun PhotoViewer(vm: CameraViewModel, sample: List<RealCamMedia.Item>? = null) {
     var chrome by remember { mutableStateOf(true) }
     var confirmDelete by remember { mutableStateOf(false) }
     val close = { vm.viewerOpen = false }
+    var tool by remember { mutableStateOf<ViewerTool>(ViewerTool.NONE) }
+    var memoTick by remember { mutableIntStateOf(0) }
+    var memoShown by remember { mutableStateOf<String?>(null) }   // only photos with this 장면 메모
+    val zoom = remember { ZoomState() }
     BackHandler { if (playing != null) playing = null else if (confirmDelete) confirmDelete = false else close() }
     val askDelete = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
         reload++; vm.refreshLatest()
@@ -138,7 +144,8 @@ fun PhotoViewer(vm: CameraViewModel, sample: List<RealCamMedia.Item>? = null) {
     val skin = Themes.skin
     val p = Themes.p
     val fam = skin.family
-    val list = items
+    val memos = remember(items, memoTick) { if (vm.lockMode) emptyMap() else dev.procam.media.MemoStore.all(ctx) }
+    val list = memoShown?.let { m -> items?.filter { memos[it.name] == m } } ?: items
     val bg = when (fam) { SkinFamily.CLASSIC -> p.plate; SkinFamily.PC -> p.sheet; else -> Color.Black }
 
     fun delete(item: RealCamMedia.Item) {
@@ -180,6 +187,7 @@ fun PhotoViewer(vm: CameraViewModel, sample: List<RealCamMedia.Item>? = null) {
             else -> {
                 val i = index.coerceIn(0, list.size - 1)
                 val item = list[i]
+                LaunchedEffect(item.uri) { zoom.reset() }
                 val actions = ViewerActions(
                     close = close,
                     share = { shareMedia(ctx, item.uri) },
@@ -190,9 +198,10 @@ fun PhotoViewer(vm: CameraViewModel, sample: List<RealCamMedia.Item>? = null) {
                     if (chrome) ViewerTop(fam, i, list.size, item, actions)
                     if (chrome && vm.lockMode) LockStrip(viewerInk(fam, p)) { LockCamera.inApp(ctx, LockCamera.GALLERY) {} }
                     Box(Modifier.weight(1f).fillMaxWidth()) {
-                        SwipePhotos(list, i, { index = it }, { chrome = !chrome }) { if (vm.lockMode) playing = it.uri else openExternally(ctx, vm, it.uri) }
+                        SwipePhotos(list, i, zoom, { index = it }, { chrome = !chrome }) { if (vm.lockMode) playing = it.uri else openExternally(ctx, vm, it.uri) }
                         if (fam == SkinFamily.CAMERA && chrome) CameraPlaybackInfo(i, list.size, item, Modifier.align(Alignment.TopStart))
                     }
+                    if (chrome) ViewerTools(vm, list, item, viewerInk(fam, p), memoTick, memoShown, memos.isNotEmpty()) { tool = it }
                     if (chrome) ViewerBottom(fam, list, i, { index = it }, actions)
                 }
                 if (confirmDelete) ConfirmDelete(item.video, onCancel = { confirmDelete = false }) {
@@ -200,9 +209,44 @@ fun PhotoViewer(vm: CameraViewModel, sample: List<RealCamMedia.Item>? = null) {
                     if (i >= list.size - 1) index = (list.size - 2).coerceAtLeast(0)
                     delete(item)
                 }
+                val all = items ?: list
+                when (val t = tool) {
+                    ViewerTool.NONE -> Unit
+                    ViewerTool.CARD -> CardSheet(item, editable = !vm.lockMode, onMemo = { tool = ViewerTool.Memo(it) }, memoTick) { tool = ViewerTool.NONE }
+                    is ViewerTool.Memo -> MemoSheet(t.text, vm.recentMemos, forNext = false,
+                        onDone = { dev.procam.media.MemoStore.put(ctx, item.name, it); memoTick++; if (memoShown != null && it != memoShown) memoShown = null; tool = ViewerTool.CARD }) { tool = ViewerTool.CARD }
+                    ViewerTool.FIND -> MemoListSheet(remember(memos, all) { all.mapNotNull { memos[it.name] }.groupingBy { it }.eachCount().toList() }, memoShown,
+                        onPick = { memoShown = it; index = 0; tool = ViewerTool.NONE }) { tool = ViewerTool.NONE }
+                    ViewerTool.COMPARE -> CompareScreen(list, i) { tool = ViewerTool.NONE }
+                    is ViewerTool.Brush -> BrushScreen(vm, t.set, onSaved = { tool = ViewerTool.NONE; memoShown = null; index = 0; reload++; vm.refreshLatest() }) { tool = ViewerTool.NONE }
+                }
                 playing?.let { u -> ClipPlayer(u, onError = { playing = null; vm.toast(tx("이 동영상을 재생할 수 없습니다")) }) { playing = null } }
             }
         }
+    }
+}
+
+/** What is open on top of the photo. */
+sealed interface ViewerTool {
+    data object NONE : ViewerTool
+    data object CARD : ViewerTool
+    class Memo(val text: String) : ViewerTool
+    data object FIND : ViewerTool
+    data object COMPARE : ViewerTool
+    class Brush(val set: BrushSet) : ViewerTool
+}
+
+/** One row under the photo: its 성분표 in a few words, compare, and (only where they make sense) 노출 붓 and the memo search. */
+@Composable
+private fun ViewerTools(vm: CameraViewModel, list: List<RealCamMedia.Item>, item: RealCamMedia.Item, ink: Color, memoTick: Int, shown: String?, anyMemo: Boolean, open: (ViewerTool) -> Unit) {
+    val ctx = LocalContext.current
+    val card by produceState<dev.procam.camera.PhotoCard?>(null, item.uri, memoTick) { value = null; value = if (item.video) null else withContext(Dispatchers.IO) { CardWords.load(ctx, item, false).card } }
+    val set by produceState<BrushSet?>(null, item.uri, list) { value = null; value = if (vm.lockMode) null else withContext(Dispatchers.IO) { brushSet(ctx, list, item) } }
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp).testTag("viewerTools"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        set?.let { s -> ToolKey(tx("노출 붓"), ink, "toolBrush", strong = true) { open(ViewerTool.Brush(s)) } }
+        ToolKey(card?.let { CardWords.headline(it) } ?: tx("성분표"), ink, "toolCard", desc = tx("사진 성분표") + (card?.let { ": " + CardWords.headline(it) } ?: "")) { open(ViewerTool.CARD) }
+        if (!item.video && list.count { !it.video } > 1) ToolKey(tx("두 장 비교"), ink, "toolCompare") { open(ViewerTool.COMPARE) }
+        if (anyMemo) ToolKey(shown ?: tx("메모로 찾기"), ink, "toolFind", strong = shown != null) { open(ViewerTool.FIND) }
     }
 }
 
@@ -266,11 +310,11 @@ private val dateFmt get() = if (dev.procam.L.en) SimpleDateFormat("MMM d, yyyy h
 
 /** Picture area: follows the finger sideways, lets go onto the next / previous one; a tap hides the bars. */
 @Composable
-private fun SwipePhotos(list: List<RealCamMedia.Item>, index: Int, go: (Int) -> Unit, toggle: () -> Unit, playVideo: (RealCamMedia.Item) -> Unit) {
+private fun SwipePhotos(list: List<RealCamMedia.Item>, index: Int, zoom: ZoomState, go: (Int) -> Unit, toggle: () -> Unit, playVideo: (RealCamMedia.Item) -> Unit) {
     val scope = rememberCoroutineScope()
     val drag = remember { Animatable(0f) }
     BoxWithConstraints(
-        Modifier.fillMaxSize()
+        Modifier.fillMaxSize().clip(androidx.compose.ui.graphics.RectangleShape)
             .pointerInput(list.size, index) {
                 detectHorizontalDragGestures(
                     onDragEnd = {
@@ -284,7 +328,8 @@ private fun SwipePhotos(list: List<RealCamMedia.Item>, index: Int, go: (Int) -> 
                     onDragCancel = { scope.launch { drag.animateTo(0f) } },
                 ) { ch, dx -> ch.consume(); scope.launch { drag.snapTo(drag.value + dx) } }
             }
-            .pointerInput(index) { detectTapGestures(onTap = { toggle() }) },
+            .pointerInput(index) { detectTapGestures(onDoubleTap = { if (zoom.zoomed) zoom.reset() else if (!list[index].video) zoom.set(3f) }, onTap = { toggle() }) }
+            .zoomable(zoom, index),
     ) {
         val w = constraints.maxWidth.toFloat()
         // full-screen photos are decoded at the screen's own size (either way round, so turning the phone stays sharp)
@@ -292,14 +337,17 @@ private fun SwipePhotos(list: List<RealCamMedia.Item>, index: Int, go: (Int) -> 
         for (k in -1..1) {
             val j = index + k
             if (j !in list.indices) continue
-            Box(Modifier.fillMaxSize().graphicsLayer { translationX = drag.value + k * w }, contentAlignment = Alignment.Center) {
-                Picture(list[j], screenPx, full = true)
+            key(list[j].uri) { Box(Modifier.fillMaxSize().graphicsLayer { translationX = drag.value + k * w }, contentAlignment = Alignment.Center) {
+                // zoomed in: the file again with (almost) all its pixels, so the focus can be judged
+                Box(if (k == 0) Modifier.fillMaxSize().zoomLayer(zoom) else Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Picture(list[j], if (k == 0 && zoom.zoomed) maxOf(screenPx, 4096) else screenPx, full = true)
+                }
                 if (list[j].video) Box(
                     Modifier.size(68.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).clickable { playVideo(list[j]) }
                         .semantics { contentDescription = tx("동영상 재생") },
                     contentAlignment = Alignment.Center,
                 ) { Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(40.dp)) }
-            }
+            } }
         }
     }
 }
@@ -325,7 +373,7 @@ private fun Picture(item: RealCamMedia.Item, px: Int, modifier: Modifier = Modif
 }
 
 /** The photo file decoded with its EXIF orientation applied, scaled so the long side is at most [maxSide]. */
-private fun decodeFull(ctx: android.content.Context, uri: android.net.Uri, maxSide: Int): Bitmap? = try {
+internal fun decodeFull(ctx: android.content.Context, uri: android.net.Uri, maxSide: Int): Bitmap? = try {
     android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(ctx.contentResolver, uri)) { d, info, _ ->
         val sw = info.size.width; val sh = info.size.height
         val k = minOf(1f, maxSide / maxOf(sw, sh).toFloat())
@@ -354,7 +402,7 @@ private fun ViewerTop(f: SkinFamily, i: Int, n: Int, item: RealCamMedia.Item, a:
                 .semantics { contentDescription = tx("닫기") }, contentAlignment = Alignment.Center) { Icon(Icons.Filled.Close, null, tint = p.ink, modifier = Modifier.size(18.dp)) }
         }
         SkinFamily.CLASSIC -> Row(   // contact sheet heading
-            Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 8.dp),
+            Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ViewerKey(Icons.AutoMirrored.Filled.ArrowBack, tx("닫기"), p.ink, a.close)
@@ -382,7 +430,7 @@ private fun ViewerTop(f: SkinFamily, i: Int, n: Int, item: RealCamMedia.Item, a:
             }
         }
         SkinFamily.REALCAM -> Row(
-            Modifier.fillMaxWidth().height(54.dp).padding(horizontal = 6.dp),
+            Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ViewerKey(Icons.AutoMirrored.Filled.ArrowBack, tx("닫기"), Color.White, a.close)

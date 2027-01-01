@@ -387,9 +387,27 @@ window.KIN=(f=>e=>{if(f)f=0;else window.kgyMo&&kgyMo.replay(e)})(document.docume
   </div>
 </div></section>
 
+<!--FACTS--><section id="facts"><div class="wrap split">
+  <div>
+    <div class="num">NEW — 1.7.0</div>
+    <h2><span lang="ko">무엇을 했는지<br><span class="s">적혀 있는</span> 사진</span><span lang="en">A photo that says<br>what was <span class="s">done to it</span></span></h2>
+    <p class="sub" style="margin-bottom:24px"><span lang="ko">RawEye로 찍은 JPEG에는 사진 성분표가 들어갑니다. 뷰어에서 사진 아래 글자를 누르면 보입니다.</span><span lang="en">Every JPEG RawEye takes carries its photo facts. Tap the words under the photo in the viewer.</span></p>
+    <ul class="tick">
+      <li><span lang="ko"><b>사진 성분표</b>: 몇 장을 합쳤는지, 노이즈 처리 · 선명하게 · 필터를 얼마나 썼는지, 저장한 뒤로 그림이 바뀌었는지</span><span lang="en"><b>Photo facts</b>: how many frames were merged, how much noise reduction, sharpening and filter went in, and whether the picture changed after it was saved</span></li>
+      <li><span lang="ko"><b>두 장 비교</b>: 두 사진의 같은 곳을 함께 확대</span><span lang="en"><b>Compare two</b>: zoom into the same spot of two photos together</span></li>
+      <li><span lang="ko"><b>노출 붓</b>: 노출 브라케팅으로 찍은 사진에서 어두운 곳과 밝은 곳을 손가락으로 골라 새 사진으로. 원본은 그대로</span><span lang="en"><b>Exposure brush</b>: paint with a finger where an exposure bracket should take its brighter or darker shot. Saved as a new photo, originals untouched</span></li>
+      <li><span lang="ko"><b>순간 앞뒤</b>: 셔터 1.5초 전부터의 화면에서 더 좋은 순간 고르기(처음엔 꺼짐)</span><span lang="en"><b>Around the shutter</b>: pick a better moment from 1.5 s before the press on (off at first)</span></li>
+      <li><span lang="ko"><b>장면 메모</b>: 찍는 사진마다 같은 글을 넣고 나중에 그 글로 찾기</span><span lang="en"><b>Scene note</b>: the same words in every photo, to find them by later</span></li>
+      <li><span lang="ko">🧪 <b>빛 쌓기</b>(실험실): 짧은 사진을 이어 빛 궤적이나 흐르는 물을 한 장으로</span><span lang="en">🧪 <b>Light stacking</b> (Labs): many short frames become light trails or flowing water</span></li>
+    </ul>
+    <p class="sub" style="font-size:14px"><span lang="ko">성분표는 전자 서명이 아니므로 증거로 쓸 수는 없습니다. 휴대폰 카메라 칩이 하는 기본 색 · 톤 변환은 앱이 볼 수 없어 적지 못합니다.</span><span lang="en">Photo facts are not a digital signature and cannot serve as proof. The basic colour and tone conversion of the phone's camera chip is hidden from apps, so it is not listed.</span></p>
+  </div>
+  <figure class="plate reveal"><img src="img/photo_facts.png" alt="사진 성분표와 노출 붓" data-en-alt="Photo facts and the exposure brush" loading="lazy" width="1200" height="1300"><figcaption><span lang="ko">사진 성분표 · 노출 붓 (그려 만든 예시 사진)</span><span lang="en">Photo facts · exposure brush (a drawn example picture)</span></figcaption></figure>
+</div></section>
+
 <section><div class="wrap">
   <div class="num">02 — 1.0.4 Highlights</div>
-  <h2><span lang="ko">이번 버전에서 달라진 것</span><span lang="en">What's new in this version</span></h2>
+  <h2><span lang="ko">1.0에서 달라진 것</span><span lang="en">What 1.0 brought</span></h2>
   <p class="sub"><span lang="ko">1.0.0부터 버전 번호를 새로 시작했습니다(이전 마지막 1.6.0). 같은 서명 키라서 1.6.0 위에 그대로 업데이트되고 설정과 프리셋도 이어집니다.</span><span lang="en">Version numbers restart at 1.0.0 (the last old one was 1.6.0). It's signed with the same key, so it installs over 1.6.0 and keeps your settings and presets.</span></p>
   <div class="hl">
     <div class="reveal"><span class="ic">LABS</span><b><span lang="ko">실험실</span><span lang="en">Labs</span></b><span lang="ko">처음엔 모두 꺼짐. 스냅샷 · SLR 강제 사용, 필름 컷 수 제한 · 되감기 · 필름 감기 · 현상 기다리기, 실험실 필터.</span><span lang="en">All off at first. Force Snapshot / SLR, film rolls with rewind, winding and waiting for developing, Labs filters.</span></div>
@@ -492,6 +510,7 @@ window.KIN=(f=>e=>{if(f)f=0;else window.kgyMo&&kgyMo.replay(e)})(document.docume
     <tr><th>LOCK</th><td><span lang="ko">잠금 화면에서 쓰기(기본 꺼짐): 휴대폰을 잠근 채로 촬영. 이번에 찍은 것만 보이고 예전 사진 · 공유 · 설정은 잠금 해제를 먼저 묻습니다. 앱 아이콘 · 측면 버튼 · 잠금 화면 바로가기 · 빠른 설정 타일로 엽니다(휴대폰이 바로가기에 잠금 해제를 정해 둔 경우는 제외)</span><span lang="en">Use on the lock screen (off by default): shoot while the phone stays locked. Only what you just shot is visible; older photos, sharing and settings ask for the unlock first. Opens from the app icon, the side button, a lock screen shortcut or a Quick Settings tile (unless the phone itself demands an unlock for a shortcut)</span></td></tr>
     <tr><th>CINE</th><td><span lang="ko">프로 동영상 도구 줄: 화면 보조 · LUT(.cube, 녹화에 입힐지 선택) · 좌우 오디오 미터 · 초점/줌 A↔B 부드러운 이동. 슬로 모션(렌즈가 빠른 프레임을 열어 줄 때만) · 타임랩스 0.5 ~ 60초 간격</span><span lang="en">Pro-video tool row: monitoring · .cube LUTs (optionally baked in) · left/right audio meter · smooth focus/zoom moves between A and B. Slow motion (only where the lens opens fast frame rates) · time-lapse every 0.5 – 60 s</span></td></tr>
     <tr><th>APERTURE</th><td><span lang="ko">가상 조리개 f/1.4–f/16: 기기 안 피사체 분리 + 초점 거리 기반 배경 흐림 (JPEG, 선택 기능)</span><span lang="en">Virtual aperture f/1.4–f/16: on-device subject separation + focus-distance-based background blur (JPEG, optional)</span></td></tr>
+    <tr><th>VIEWER</th><td><span lang="ko">두 손가락 · 두 번 누르기 확대, 사진 성분표, 두 장 비교, 노출 붓(노출 브라케팅), 장면 메모로 찾기</span><span lang="en">Pinch and double-tap zoom, photo facts, compare two, exposure brush (exposure brackets), find by scene note</span></td></tr>
     <tr><th>STORAGE</th><td><span lang="ko">휴대폰(DCIM/RawEye) / 휴대폰 + 선택한 폴더 / 선택한 폴더만(USB · SD · 클라우드 앱 폴더), RawEye 뷰어</span><span lang="en">Phone (DCIM/RawEye) / phone + a chosen folder / chosen folder only (USB, SD, a cloud app's folder), RawEye viewer</span></td></tr>
     <tr><th>ASSIST</th><td><span lang="ko">격자 5종, 안전 영역, 화면비 가이드, 수평계 · 수직계, 히스토그램, 포커스 피킹(색 · 감도), 제브라, 폴스 컬러, 남은 공간 · 배터리 · 온도 표시, 알림바 · 내비게이션 바 따로 숨기기, 볼륨 키 단축키, 셔터 길게 누르기 / 밀기 동작, 렌즈 버튼(mm로 고르기), 자동 종료</span><span lang="en">Five grids, safe area, frame guides, horizon and vertical levels, histogram, focus peaking (colour, sensitivity), zebras, false colour, free space · battery · temperature, separate hiding of the status and navigation bars, volume-key shortcuts, shutter long-press / slide actions, lens buttons (pick by mm), auto-off</span></td></tr>
   <!--LAB2--><tr><th>LABS</th><td><span lang="ko">🧪 뷰파인더 최대 밝기 · 녹화 중 성능 유지 · 발열 예보 · ⚠ 화면 전환 애니메이션 끄기 · ⚠ 녹화 중 방해 금지. 모두 기본 꺼짐 · ⚠ 표시는 시스템 설정을 바꾸므로 켤 때 무엇이 바뀌는지 보여 주고, '모두 되돌리기' 나 앱 제거 때 원래 값으로 돌립니다.</span><span lang="en">🧪 Max viewfinder brightness · sustained performance and heat forecast while recording · ⚠ transition animations off · ⚠ Do Not Disturb while recording. All off by default. ⚠ items change system settings: they show what changes before turning on, and Undo all (or uninstalling) restores the original values.</span></td></tr>

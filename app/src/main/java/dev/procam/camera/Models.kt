@@ -226,6 +226,10 @@ data class PhotoSettings(
     /** EXIF Artist / Copyright written into every JPEG (blank = not written). */
     val artist: String = "",
     val copyright: String = "",
+    /** 사진 성분표: write into each JPEG what was done to it. */
+    val card: Boolean = true,
+    /** 순간 앞뒤: keep the last 1.5 s of the viewfinder ready (memory only). */
+    val moments: Boolean = false,
 )
 
 data class VideoSettings(
@@ -410,6 +414,8 @@ data class LabSettings(
     val sysAnim: Boolean = false,
     /** 🧪 시스템: 방해 금지 (priority only) while recording (SystemLabs, notification policy access). */
     val sysDnd: Boolean = false,
+    /** 🧪 빛 쌓기: a long exposure put together from many short frames ([LightStack]); opens its entry in the quick menu. */
+    val lightStack: Boolean = false,
 )
 
 enum class GalleryTap(val label: String, val desc: String) {

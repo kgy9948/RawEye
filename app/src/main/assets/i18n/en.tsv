@@ -1618,3 +1618,114 @@ RawEye 타일을 누릅니다	Tap the RawEye tile
 카메라 앱이 둘 이상이면 '항상'을 고르기 전까지 전원 버튼 두 번이 잠금 해제를 물을 수 있습니다.	With more than one camera app, pressing power twice may ask for the unlock until you have picked 'Always'.
 지금 켜기	Turn on
 아이콘으로 열면 Google의 'Android 개발자 확인' 제도를 알려 주는 안내가 나옵니다. 이번만 · 다음 업데이트까지 · 평생 닫을 수 있고, 설정 › 정보에서 다시 볼 수 있습니다.	Opening RawEye with its icon shows a notice about Google's Android developer verification. Close it once, until the next update or for good; Settings › About brings it back.
+저장하지 못했습니다	Could not save
+이 순간을 새 사진으로 저장했습니다	Saved this moment as a new photo
+촬영 실패 – 카메라가 사진을 보내지 않았습니다	Capture failed – the camera sent no picture
+빛 쌓기는 JPEG 형식에서만 됩니다 (RAW · 초고해상도 · AI 최대 제외)	Light stacking needs the JPEG format (not RAW, full resolution or AI Max)
+저장하지 못했습니다. 메모리나 저장 공간이 모자랄 수 있습니다	Could not save. Memory or storage may be short
+새 사진으로 저장했습니다. 원래 사진들은 그대로 있습니다	Saved as a new photo. The originals are unchanged
+사진을 열지 못했습니다	Could not open the photos
+사진을 맞추는 중…	Lining up the photos…
+손가락으로 칠하는 사진	Photo to paint on with a finger
+찍는 동안 많이 움직여 칠한 경계가 겹쳐 보일 수 있습니다	The phone moved a lot between the shots: painted edges may look double
+어둡게	Darken
+지우개	Eraser
+작은 붓	Small brush
+중간 붓	Medium brush
+큰 붓	Large brush
+붓 크기 바꾸기	Change the brush size
+버리고 닫기	Discard and close
+칠한 모습	Painted
+원래 모습	Original
+저장 중…	Saving…
+새 사진으로 저장	Save as a new photo
+미리보기에서 꺼낸 순간	A moment from the viewfinder
+노출 붓으로 합친 사진	Put together with the exposure brush
+빛 쌓기 · {0}장	Light stack · {0} frames
+제조사 AI 처리	Phone maker's AI
+배경 흐림 넣음	Background blurred
+AI 보정 없음	No AI retouching
+장수 모름	frames unknown
+{0}장 평균	average of {0}
+한 장 그대로	single frame
+강하게	Strong
+최소	Minimal
+카메라가 알려 주지 않음	The camera does not say
+기기에 맡김	Left to the phone
+빛	Light
+ × {0}장	 × {0} frames
+ · 직접 맞춤	 · set by hand
+ · 자동 노출	 · auto exposure
+합치기	Merging
+없음. 셔터 앞뒤의 화면 한 장입니다	None. One viewfinder frame from around the shutter
+같은 자리에서 노출만 바꿔 찍은 사진을 칠한 곳에만 섞음	Bracketed exposures of the same view, mixed only where painted
+{0}장에서 가장 밝았던 빛만 모음	The brightest light of {0} frames
+{0}장을 똑같이 섞음	{0} frames in equal parts
+제조사 방식 (내용을 알 수 없음)	The phone maker's way (not disclosed)
+{0}장을 겹쳐 평균	{0} frames aligned and averaged
+없음. 한 장입니다	None. It is a single frame
+어두운 곳	Shadows
+최대 {0}단계 밝힘 (밝은 곳을 지키려고 어둡게 찍은 만큼)	Lifted by up to {0} stops (as much as was exposed darker to save the highlights)
+노이즈 처리	Noise reduction
+선명하게	Sharpening
+배경 흐림	Background blur
+f/{0} · 기기 안 학습 모델로 사람 · 물체를 나눔	f/{0} · subject found by a trained model on the phone
+자르기	Cropping
+고른 비율로 가운데만 남김	Only the middle, in the chosen shape
+워터마크 · 스트랩 · 프레임을 그려 넣음	Watermark, strap or frame drawn in
+좌우	Left / right
+거울처럼 뒤집어 저장	Saved mirrored
+사진 성분표	Photo facts
+읽는 중…	Reading…
+RAW · 센서 값 그대로	RAW · straight from the sensor
+기록이 없는 사진	No record for this photo
+센서가 준 값을 그대로 담은 파일입니다. 색과 밝기는 여는 앱이 정합니다.	This file holds what the sensor delivered. Colour and brightness are up to the app that opens it.
+동영상에는 성분표를 적지 않습니다.	Videos get no photo facts.
+성분표가 생기기 전에 찍었거나, 다른 앱이 저장하면서 기록을 지운 사진입니다.	Taken before photo facts existed, or another app removed them when saving.
+저장한 뒤로 그림이 바뀌지 않았습니다	The picture has not changed since it was saved
+저장한 뒤에 그림이 바뀌었습니다. 다른 앱에서 고쳤거나 다시 압축한 사진입니다	The picture changed after it was saved: another app edited or re-compressed it
+RawEye가 찍으면서 적은 기록입니다. 휴대폰 카메라 칩이 하는 기본 색 · 톤 변환은 앱이 볼 수 없어 적지 못합니다. 전자 서명이 아니므로 증거로 쓸 수는 없습니다.	Written by RawEye while it took the photo. The basic colour and tone conversion of the phone's camera chip is hidden from apps, so it is not listed. This is not a digital signature, so it cannot serve as proof.
+장면 메모	Scene note
+적기	Write
+고치기	Edit
+이제부터 찍는 사진마다 이 글을 함께 저장합니다. 사진을 공유하면 글도 따라갑니다. 지우거나 바꿀 때까지 이어집니다.	Saved with every photo from now on, until you change or clear it. It travels along when you share the photo.
+사진 파일은 고치지 않고 RawEye 안에만 적어 둡니다.	Kept inside RawEye only. The photo file is not changed.
+예: 주방 창가 1	e.g. Kitchen window 1
+메모 지우기	Clear note
+메모로 찾기	Find by note
+찾을 말	Search
+모두 보기	Show all
+B로 보기: {0}	Show as B: {0}
+두 사진 자리 바꾸기	Swap the two photos
+맞춤	Fit
+셔터를 누른 순간	When you pressed the shutter
+화면에 보이던 그림이라 {0}×{1}로 저장됩니다. 셔터로 찍은 사진은 따로 그대로 있습니다.	This is the viewfinder picture, so it is saved at {0}×{1}. The photo you took is kept separately.
+이전 순간	Earlier moment
+다음 순간	Later moment
+이 순간 저장	Save this moment
+빛 쌓는 중 {0}% · {1}장	Stacking light {0}% · {1} frames
+빛 쌓기 끝내기	Finish stacking
+빛 쌓기 끄기	Turn light stacking off
+장면 메모: {0}	Scene note: {0}
+순간 {0}장	{0} moments
+셔터 앞뒤의 순간 고르기	Pick a moment from around the shutter
+빛 궤적 {0}초	Light trails {0} s
+흐름 {0}초	Flow {0} s
+빛 궤적	Light trails
+흐름	Flow
+손에 들고	Hand-held
+기록과 고르기	Record and choose
+몇 장을 합쳤는지, 노이즈 처리 · 필터를 얼마나 썼는지 JPEG 안에 적습니다. RawEye 뷰어에서 사진 아래 글자를 누르면 보입니다. 위치나 이름은 적지 않습니다	Writes into the JPEG how many frames were merged and how much noise reduction and filter went in. In RawEye's viewer, tap the words under the photo. No place or name is written
+순간 앞뒤	Around the shutter
+셔터를 누르기 1.5초 전부터 0.6초 뒤까지 화면에 보인 그림을 잠깐 들고 있다가, 찍은 뒤 더 좋은 순간을 고르게 합니다. 고른 것만 저장합니다. 켜 두면 배터리를 더 쓰고, 휴대폰이 뜨거우면 쉽니다	Holds the viewfinder picture from 1.5 s before to 0.6 s after the press, so you can pick a better moment. Only what you pick is saved. Uses more battery while on and rests when the phone is hot
+찍는 사진마다 같은 글을 넣어 두고, 나중에 그 글로 찾습니다	Puts the same words into every photo, to find them by later
+셔터 한 번에 노출을 바꿔 가며 따로 저장 · RawEye 뷰어의 노출 붓이나 Lightroom 등의 HDR 병합용 (RAW를 켜면 DNG도 함께)	One press saves several exposures · for the exposure brush in RawEye's viewer or HDR merging in Lightroom etc. (with DNG files when RAW is on)
+빛 쌓기	Light stacking
+짧은 사진을 이어 찍어 긴 노출 한 장으로 만듭니다. 빛 궤적은 지나간 빛을 남기고, 흐름은 물과 사람을 부드럽게 지웁니다. 켜면 사진 모드의 빠른 설정에 '빛 쌓기'가 생깁니다. 사진 사이에 짧은 틈이 있어 빛줄기가 점선처럼 끊겨 보일 수 있고, 손에 들면 가장자리가 흐려질 수 있습니다.	Joins many short frames into one long exposure. Light trails keeps every passing light, Flow softens water and passers-by. Adds 'Light stacking' to the quick menu in the photo modes. There are short gaps between the frames, so a light trail can look dotted, and hand-held edges can get soft.
+노출 붓	Exposure brush
+성분표	Photo facts
+두 장 비교	Compare two
+사진 성분표: 찍을 때 몇 장을 합쳤는지, 노이즈 처리와 필터를 얼마나 썼는지 JPEG 안에 적습니다. 뷰어에서 사진 아래 글자를 누르면 보이고, 저장한 뒤로 그림이 바뀌었는지도 알려 줍니다.	Photo facts: each JPEG says how many frames were merged and how much noise reduction and filter went in. Tap the words under a photo in the viewer; it also tells whether the picture changed after it was saved.
+뷰어: 두 손가락이나 두 번 누르기로 확대하고, '두 장 비교'로 같은 곳을 나란히 크게 봅니다. 노출 브라케팅으로 찍은 사진에는 '노출 붓'이 나옵니다. 어두운 곳은 밝게 찍힌 사진에서, 밝은 곳은 어둡게 찍힌 사진에서 손가락으로 가져옵니다.	Viewer: zoom with two fingers or a double tap, and 'Compare two' shows the same spot of two photos side by side. Exposure brackets get the 'Exposure brush': with a finger, take dark areas from the brighter shot and bright areas from the darker one.
+순간 앞뒤 · 장면 메모: 빠른 설정에 있습니다. 셔터 1.5초 전부터의 화면에서 더 좋은 순간을 고르고, 사진마다 같은 글을 넣어 나중에 찾습니다.	Around the shutter · Scene note: in the quick menu. Pick a better moment from 1.5 s before the press on, and put the same words into every photo to find them later.
+고친 것: 합성 사진에서 노출 보정(EV)이 두 번 들어가던 문제, 합성을 켠 채로 연속 촬영이 되지 않던 문제, 찍자마자 모드를 바꾸거나 앱을 나가면 사진이 사라질 수 있던 문제, RAW 노출 5장이 끝나지 않을 수 있던 문제.	Fixed: exposure compensation counted twice in merged photos, burst shooting did not work with the merge on, a photo could be lost when the mode changed or the app closed right after the press, and a five-shot RAW bracket could hang.

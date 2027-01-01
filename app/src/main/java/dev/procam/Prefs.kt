@@ -212,6 +212,7 @@ class Prefs(ctx: Context) {
         qrScan = sp.getBoolean("p.qr", true),
         artist = sp.getString("own.artist", "") ?: "",
         copyright = sp.getString("own.copyright", "") ?: "",
+        card = sp.getBoolean("p.card", true), moments = sp.getBoolean("p.moments", false),
     )
 
     fun savePhoto(p: PhotoSettings) = sp.edit()
@@ -220,7 +221,27 @@ class Prefs(ctx: Context) {
         .putString("p.proc", p.processing.name).putInt("p.timer", p.timerSec)
         .putBoolean("p.nightBright", p.nightBright).putBoolean("p.mirror", p.frontMirror)
         .putBoolean("p.screenFlash", p.screenFlash).putBoolean("p.location", p.location).putBoolean("p.qr", p.qrScan)
-        .putString("own.artist", p.artist).putString("own.copyright", p.copyright).apply()
+        .putString("own.artist", p.artist).putString("own.copyright", p.copyright)
+        .putBoolean("p.card", p.card).putBoolean("p.moments", p.moments).apply()
+
+    /** 장면 메모 for the next photos; stays until it is changed (not part of 촬영 설정 초기화). */
+    var memo: String
+        get() = sp.getString("own.memo", "") ?: ""
+        set(v) = sp.edit().putString("own.memo", v).apply()
+    var recentMemos: List<String>
+        get() = (sp.getString("own.memos", "") ?: "").split('\n').filter { it.isNotBlank() }
+        set(v) = sp.edit().putString("own.memos", v.joinToString("\n")).apply()
+
+    /** 🧪 빛 쌓기: kind, seconds, lay hand-held frames on each other. */
+    var lightMode: dev.procam.camera.LightMode
+        get() = enum("lab.light.mode", dev.procam.camera.LightMode.OFF)
+        set(v) = sp.edit().putString("lab.light.mode", v.name).apply()
+    var lightSec: Int
+        get() = sp.getInt("lab.light.sec", 5).coerceIn(1, 60)
+        set(v) = sp.edit().putInt("lab.light.sec", v).apply()
+    var lightAlign: Boolean
+        get() = sp.getBoolean("lab.light.align", true)
+        set(v) = sp.edit().putBoolean("lab.light.align", v).apply()
 
     /** 사진 꾸미기 (kept apart from the "p." shooting keys so the texts survive 촬영 설정 초기화). */
     fun loadMark() = dev.procam.camera.MarkSettings(
@@ -279,6 +300,7 @@ class Prefs(ctx: Context) {
         intervalDim = sp.getBoolean("lab.intervalDim", false),
         maxBright = sp.getBoolean("lab.maxBright", false), perfHold = sp.getBoolean("lab.perfHold", false),
         sysAnim = sp.getBoolean("lab.sysAnim", false), sysDnd = sp.getBoolean("lab.sysDnd", false),
+        lightStack = sp.getBoolean("lab.lightStack", false),
     )
     fun saveLab(l: LabSettings) = sp.edit()
         .putBoolean("lab.frameZoom", l.frameZoom).putBoolean("lab.snap", l.forceSnap).putBoolean("lab.slr", l.forceSlr)
@@ -286,7 +308,7 @@ class Prefs(ctx: Context) {
         .putBoolean("lab.develop", l.develop).putBoolean("lab.presets", l.labPresets)
         .putBoolean("lab.steadyShot", l.steadyShot).putBoolean("lab.soundShutter", l.soundShutter).putBoolean("lab.intervalDim", l.intervalDim)
         .putBoolean("lab.maxBright", l.maxBright).putBoolean("lab.perfHold", l.perfHold)
-        .putBoolean("lab.sysAnim", l.sysAnim).putBoolean("lab.sysDnd", l.sysDnd).apply()
+        .putBoolean("lab.sysAnim", l.sysAnim).putBoolean("lab.sysDnd", l.sysDnd).putBoolean("lab.lightStack", l.lightStack).apply()
     /** Film state of the classic themes: shots on the roll in the camera, and whether the next frame is wound on. */
     var filmShots: Int
         get() = sp.getInt("film.shots", 0)
