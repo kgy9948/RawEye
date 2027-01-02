@@ -1,13 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- namu/make.py 가 만든 파일 -->
+<!-- RawEye adaptive launcher foreground (Swiss Duotone) -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-  <group android:pivotX="54" android:pivotY="54" android:scaleX="1.000" android:scaleY="1.000">
-    <group android:translateX="1.1" android:translateY="1.9">
-    <path android:fillType="evenOdd" android:fillColor="#661526" android:fillAlpha="0.38" android:pathData="M26 54C33 42 43 36 54 36C65 36 75 42 82 54C75 66 65 72 54 72C43 72 33 66 26 54ZM39.5,54C39.5,45.99 45.99,39.5 54,39.5C62.01,39.5 68.5,45.99 68.5,54C68.5,62.01 62.01,68.5 54,68.5C45.99,68.5 39.5,62.01 39.5,54Z" />
-    <path android:fillType="evenOdd" android:fillColor="#661526" android:fillAlpha="0.38" android:pathData="M44.5,54C44.5,48.75 48.75,44.5 54,44.5C59.25,44.5 63.5,48.75 63.5,54C63.5,59.25 59.25,63.5 54,63.5C48.75,63.5 44.5,59.25 44.5,54Z" />
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:translateX="19"
+        android:translateY="19"
+        android:scaleX="0.70"
+        android:scaleY="0.70">
+        <path
+            android:pathData="M18 50 C28 31 40 26 50 26 C60 26 72 31 82 50 C72 69 60 74 50 74 C40 74 28 69 18 50 Z"
+            android:fillColor="#FECDD3" />
+        <path
+            android:pathData="M35.5,50a14.5,14.5 0 1,0 29,0a14.5,14.5 0 1,0 -29,0z"
+            android:fillColor="#FFFFFF" />
+        <path
+            android:pathData="M43.5,50a6.5,6.5 0 1,0 13,0a6.5,6.5 0 1,0 -13,0z"
+            android:fillColor="#F43F5E" />
+        <path
+            android:pathData="M52.9,44.5a2.6,2.6 0 1,0 5.2,0a2.6,2.6 0 1,0 -5.2,0z"
+            android:fillColor="#FFFFFF" />
     </group>
-    <path android:fillType="evenOdd" android:fillColor="#FFF9EC" android:pathData="M26 54C33 42 43 36 54 36C65 36 75 42 82 54C75 66 65 72 54 72C43 72 33 66 26 54ZM39.5,54C39.5,45.99 45.99,39.5 54,39.5C62.01,39.5 68.5,45.99 68.5,54C68.5,62.01 62.01,68.5 54,68.5C45.99,68.5 39.5,62.01 39.5,54Z" />
-    <path android:fillType="evenOdd" android:fillColor="#FFCB3D" android:pathData="M44.5,54C44.5,48.75 48.75,44.5 54,44.5C59.25,44.5 63.5,48.75 63.5,54C63.5,59.25 59.25,63.5 54,63.5C48.75,63.5 44.5,59.25 44.5,54Z" />
-  </group>
 </vector>
